@@ -53,12 +53,6 @@ import type { SiteStore } from './site.svelte'
 /** The page's four controls, each with at most one command standing. */
 export type Control = 'hold' | 'level' | 'surplus' | 'boost'
 
-/** A command under its control, for the charger or car it was sent for. */
-export interface Standing {
-  id: string
-  step: Step
-}
-
 export type GoalSave = { kind: 'saving' } | { kind: 'saved' } | { kind: 'removed' } | { kind: 'failed'; help: string }
 
 /** A success stays this long; a refusal stays until the next tap. */
@@ -80,7 +74,8 @@ export class CarStore {
   /** The plan's shortfall per charger, in battery watt-hours. */
   shortfallWh = $state.raw<Record<string, number>>({})
 
-  steps = $state.raw<Partial<Record<Control, Standing>>>({})
+  /** The last command under each control, per charger or car it was sent for. */
+  steps = $state.raw<Record<Control, Record<string, Step>>>({ hold: {}, level: {}, surplus: {}, boost: {} })
   goalSave = $state.raw<GoalSave | null>(null)
   /** The car or charger the last goal save was for. */
   goalSaveFor = $state<string | null>(null)
@@ -89,8 +84,8 @@ export class CarStore {
   /** The last change to the list per car; `NEW_CAR` while one is being added. */
   edit = $state.raw<Record<string, Edit>>({})
 
-  /** A level tapped while one is on its way: the next send takes the last. */
-  levelWanted = $state<number | null>(null)
+  /** The level tapped per car or charger, until the box has answered: the next send takes the last. */
+  levelWanted = $state.raw<Record<string, number>>({})
   /** Levels this phone set on a charger, kept while the car stays plugged in. */
   levelSet = $state.raw<Record<string, LevelSet>>({})
   /** The speed chosen here for the next Charge now, per charger, in amps. */
@@ -98,11 +93,11 @@ export class CarStore {
   #speedWanted: number | null = null
 
   #site: SiteStore
-  #fades = new Map<Control, ReturnType<typeof setTimeout>>()
+  #fades = new Map<string, ReturnType<typeof setTimeout>>()
   #clears = new Map<string, ReturnType<typeof setTimeout>>()
-  #levelSending = false
-  /** The id of a car being added, kept until the box confirms it, so a retry updates rather than adds a second. */
-  #addingId: string | null = null
+  #levelSending = new Set<string>()
+  /** The add the box has not confirmed, and its id, so the same add again updates that car rather than adds a second. */
+  #adding: { id: string; asked: string } | null = null
 
   constructor(site: SiteStore) {
     this.#site = site
@@ -223,20 +218,18 @@ export class CarStore {
 
   /** The switch as shown: the choice on its way, else the box's. */
   surplusOnly(lp: Loadpoint | null, car: Car | null): boolean {
-    const s = this.steps.surplus
-    if (s && !s.step.result && s.step.ask.kind === 'surplusOnly') return s.step.ask.on
+    const s = this.standing('surplus', car?.id ?? lp?.id)
+    if (s && !s.result && s.ask.kind === 'surplusOnly') return s.ask.on
     return car ? car.surplusOnly : (lp?.surplusOnly ?? false)
   }
 
   /** The command standing under a control for this charger or car, if any. */
   standing(control: Control, id: string | undefined): Step | null {
-    const s = this.steps[control]
-    return s && s.id === id ? s.step : null
+    return (id !== undefined && this.steps[control][id]) || null
   }
 
   sending(control: Control): boolean {
-    const s = this.steps[control]
-    return !!s && s.step.result === null
+    return Object.values(this.steps[control]).some((s) => s.result === null)
   }
 
   /** Charge now's speed: one on its way, else the box's while it holds, else the one chosen here, else the full current. */
@@ -254,27 +247,30 @@ export class CarStore {
   async setLevel(lp: Loadpoint | null, car: Car | null, pct: number): Promise<void> {
     const id = car?.id ?? lp?.id
     if (!id) return
-    this.levelWanted = Math.min(100, Math.max(0, Math.round(pct)))
-    if (this.#levelSending) return
-    this.#levelSending = true
+    this.levelWanted = { ...this.levelWanted, [id]: Math.min(100, Math.max(0, Math.round(pct))) }
+    if (this.#levelSending.has(id)) return
+    this.#levelSending.add(id)
     try {
-      let sent: number | null = null
-      while (this.levelWanted !== null && this.levelWanted !== sent) {
-        const want: number = this.levelWanted
-        sent = want
+      let want: number | undefined
+      while (this.levelWanted[id] !== want) {
+        want = this.levelWanted[id]!
         const r = car
           ? await this.#follow('level', id, { kind: 'level', pct: want }, OP_CAR_SOC_SET, { id, soc: want / 100 }, carRefusal)
           : await this.#follow('level', id, { kind: 'level', pct: want }, OP_LOADPOINT_SOC_SET, { id, soc: want / 100 })
         if (!car && r.kind === 'applied') {
           this.levelSet = { ...this.levelSet, [id]: { pct: r.observed !== null ? Math.round(r.observed * 100) : want, atMs: Date.now() } }
         }
-        if (this.levelWanted === want) {
+        if (this.levelWanted[id] === want) {
           await (car ? this.loadCars() : this.loadpoints.loadChargers()).catch(() => {})
-          if (this.levelWanted === want) this.levelWanted = null
+          if (this.levelWanted[id] === want) {
+            const { [id]: _gone, ...rest } = this.levelWanted
+            this.levelWanted = rest
+            return
+          }
         }
       }
     } finally {
-      this.#levelSending = false
+      this.#levelSending.delete(id)
     }
   }
 
@@ -334,10 +330,7 @@ export class CarStore {
 
   async #hold(lp: Loadpoint, ask: Ask, args: Record<string, unknown>): Promise<Result> {
     // An earlier answer about the battery is not about this.
-    if (this.steps.boost?.step.result) {
-      const { boost: _gone, ...rest } = this.steps
-      this.steps = rest
-    }
+    if (this.steps.boost[lp.id]?.result) this.#drop('boost', lp.id)
     return this.#follow('hold', lp.id, ask, OP_LOADPOINT_HOLD, { id: lp.id, ...args })
   }
 
@@ -493,14 +486,14 @@ export class CarStore {
 
   // ---------- the owner's list ----------
 
-  /** Add a car with the id this phone mints. A try after one the box did not confirm keeps the id. */
+  /** Add a car with the id this phone mints. The same add after one the box did not confirm keeps the id; another car gets its own. */
   async add(name: string, capacityWh: number, charge: CarCharge = CHARGE_UNSET): Promise<void> {
-    const id = this.#addingId ?? mintCarId()
-    this.#addingId = id
-    const args: Record<string, unknown> = { id, name: name.trim() }
+    const args: Record<string, unknown> = { name: name.trim() }
     if (capacityWh > 0) args['capacity_wh'] = Math.round(capacityWh)
     if (charge.maxW > 0 || charge.phases > 0) Object.assign(args, { max_w: charge.maxW, phases: charge.phases })
-    await this.#listOp(NEW_CAR, OP_CAR_ADD, args, false)
+    const asked = JSON.stringify(args)
+    if (this.#adding?.asked !== asked) this.#adding = { id: mintCarId(), asked }
+    await this.#listOp(NEW_CAR, OP_CAR_ADD, { id: this.#adding.id, ...args }, false)
   }
 
   /** Change what the box knows about a car: what is left out stays. */
@@ -527,7 +520,7 @@ export class CarStore {
       const r = await this.#site.command(op, args)
       if (r.state === 'applied') {
         next = { kind: removing ? 'removed' : 'saved' }
-        if (key === NEW_CAR) this.#addingId = null
+        if (key === NEW_CAR) this.#adding = null
         if (removing) this.cars = this.cars.filter((c) => c.id !== key)
       } else {
         next = r.state === 'unconfirmed'
@@ -568,15 +561,15 @@ export class CarStore {
    * home with one charger lights it.
    */
   notice(evW: number | undefined, live: boolean, nowMs: number): void {
-    const s = this.steps.hold
     const points = this.loadpoints.points
-    if (!live || evW === undefined || points.length !== 1 || !s || s.id !== points[0]!.id) return
-    const st = s.step
-    if (!st.acked || st.measured || st.result?.kind === 'refused' || st.result?.kind === 'superseded') return
-    const planned = (this.loadpoints.windows[s.id] ?? []).some((w) => w.fromMs <= nowMs && nowMs < w.toMs)
+    if (!live || evW === undefined || points.length !== 1) return
+    const id = points[0]!.id
+    const st = this.steps.hold[id]
+    if (!st || !st.acked || st.measured || st.result?.kind === 'refused' || st.result?.kind === 'superseded') return
+    const planned = (this.loadpoints.windows[id] ?? []).some((w) => w.fromMs <= nowMs && nowMs < w.toMs)
     if (!measuresAsk(st.ask, evW, planned)) return
-    this.#put('hold', s.id, { ...st, measured: true })
-    if (st.result?.kind === 'applied') this.#fadeLater('hold', DONE_SHOWN_MS)
+    this.#put('hold', id, { ...st, measured: true })
+    if (st.result?.kind === 'applied') this.#fadeLater('hold', id, DONE_SHOWN_MS)
   }
 
   // ---------- following one command ----------
@@ -584,14 +577,13 @@ export class CarStore {
   /** One command, written under its control at every stage: sent, received, and what the box did or why not. */
   async #follow(control: Control, id: string, ask: Ask, op: string, args: Record<string, unknown>,
     refuse: (r: CmdResult) => string = refusal): Promise<Result> {
-    const t = this.#fades.get(control)
-    if (t) clearTimeout(t)
-    this.#fades.delete(control)
-    const mine = step(ask)
-    this.#put(control, id, mine)
+    const key = `${control} ${id}`
+    clearTimeout(this.#fades.get(key))
+    this.#fades.delete(key)
+    this.#put(control, id, step(ask))
     const current = () => {
-      const s = this.steps[control]
-      return s && s.id === id && s.step.ask === ask ? s.step : null
+      const s = this.steps[control][id]
+      return s?.ask === ask ? s : null
     }
     let result: Result
     let answered = false
@@ -615,27 +607,29 @@ export class CarStore {
     this.#put(control, id, { ...now, acked: now.acked || answered, result })
     if (result.kind === 'applied') {
       const waits = control === 'hold' && !now.measured
-      this.#fadeLater(control, waits ? MEASURE_WAIT_MS : DONE_SHOWN_MS)
+      this.#fadeLater(control, id, waits ? MEASURE_WAIT_MS : DONE_SHOWN_MS)
     }
     return result
   }
 
   #put(control: Control, id: string, s: Step): void {
-    this.steps = { ...this.steps, [control]: { id, step: s } }
+    this.steps = { ...this.steps, [control]: { ...this.steps[control], [id]: s } }
+  }
+
+  #drop(control: Control, id: string): void {
+    const { [id]: _gone, ...rest } = this.steps[control]
+    this.steps = { ...this.steps, [control]: rest }
   }
 
   /** A settled success leaves after `ms`, unless another command took its place. */
-  #fadeLater(control: Control, ms: number): void {
-    const s = this.steps[control]
-    if (!s || s.step.result?.kind !== 'applied') return
-    const prev = this.#fades.get(control)
-    if (prev) clearTimeout(prev)
-    this.#fades.set(control, setTimeout(() => {
-      this.#fades.delete(control)
-      if (this.steps[control]?.step.ask === s.step.ask) {
-        const { [control]: _gone, ...rest } = this.steps
-        this.steps = rest
-      }
+  #fadeLater(control: Control, id: string, ms: number): void {
+    const s = this.steps[control][id]
+    if (s?.result?.kind !== 'applied') return
+    const key = `${control} ${id}`
+    clearTimeout(this.#fades.get(key))
+    this.#fades.set(key, setTimeout(() => {
+      this.#fades.delete(key)
+      if (this.steps[control][id]?.ask === s.ask) this.#drop(control, id)
     }, ms))
   }
 
