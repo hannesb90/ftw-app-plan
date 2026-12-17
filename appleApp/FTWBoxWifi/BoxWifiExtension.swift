@@ -83,14 +83,27 @@ final class BoxWifiSession: AccessoryTransportSession.EventHandler, @unchecked S
         accessories.activate(on: queue) { [weak self] event in self?.handle(event) }
     }
 
+    /// iOS ended the session. This has to be here, although iOS has a default
+    /// for it that does nothing: the SDK says the default is in iOS 26.2 and
+    /// iOS 26.3.1 does not have it, so the extension asked for it and was
+    /// killed at every start, and no network was ever shared (an iPhone 17,
+    /// 17 December 2026). `appleApp/scripts/check-box-wifi.sh` guards it.
+    func invalidationHandler(error: AccessoryTransportSession.Error?) {
+        queue.async { [self] in stop() }
+    }
+
+    private func stop() {
+        listening.values.forEach { $0.cancel() }
+        listening = [:]
+        couriers = [:]
+    }
+
     private func handle(_ event: ASAccessoryEvent) {
         switch event.eventType {
         case .activated, .accessoryAdded, .accessoryChanged, .accessoryRemoved:
             follow()
         case .invalidated:
-            listening.values.forEach { $0.cancel() }
-            listening = [:]
-            couriers = [:]
+            stop()
         default:
             break
         }
