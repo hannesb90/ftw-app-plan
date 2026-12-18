@@ -22,6 +22,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,8 +46,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +61,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +81,14 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,6 +99,7 @@ import energy.ftw.app.now.rememberReduceMotion
 import energy.ftw.charts.Theme
 import energy.ftw.kit.state.DeviceSetupBox
 import energy.ftw.kit.state.DeviceSetupModel
+import energy.ftw.kit.state.DeviceSetupModel.DriverChoice
 import energy.ftw.kit.state.DeviceSetupModel.Offer
 import energy.ftw.kit.state.DeviceSetupModel.Outcome
 import energy.ftw.kit.state.DeviceSetupModel.Phase
@@ -125,7 +136,13 @@ import java.util.Locale
 internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
-    if (model.phase == Phase.DONE && model.plan.offered) {
+    // A rotation can cancel the catalog load. The list is still open, so ask again.
+    LaunchedEffect(model.phase, model.catalog.isEmpty(), model.catalogLoading, model.message, model.chosen) {
+        if (model.phase == Phase.CHOOSING && model.catalog.isEmpty() && !model.catalogLoading && model.message == null && model.chosen == null && !model.catalogSettled) {
+            model.beginManual()
+        }
+    }
+    if (model.phase == Phase.DONE && model.plan.offered && !model.nothingKnown) {
         PlanSetupView(model.plan, onDone)
         return
     }
@@ -152,6 +169,8 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
                 Part.Looking -> Looking()
                 is Part.Offering -> OfferCard(model, shown.offer, shown.place)
                 Part.Summary -> Summary(model)
+                Part.Choosing -> Choosing(model)
+                Part.Page -> PageGuidance(model)
                 Part.Nothing -> Unit
             }
         }
@@ -209,6 +228,12 @@ private sealed interface Part {
 
     data object Summary : Part
 
+    /** The owner is adding a device the scan did not know. */
+    data object Choosing : Part
+
+    /** Where the box's own page is, when the look itself failed. */
+    data object Page : Part
+
     /** The box could not look: the sentence alone. */
     data object Nothing : Part
 }
@@ -217,7 +242,8 @@ private fun partOf(model: DeviceSetupModel): Part = when (model.phase) {
     Phase.STARTING, Phase.LOOKING -> Part.Looking
     Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> model.current?.let { Part.Offering(it, model.index) } ?: Part.Nothing
     Phase.DONE -> Part.Summary
-    Phase.FAILED -> Part.Nothing
+    Phase.CHOOSING -> Part.Choosing
+    Phase.FAILED -> Part.Page
 }
 
 /**
@@ -359,9 +385,10 @@ private fun Summary(model: DeviceSetupModel) {
             // Found, and every one left out: not "none found".
             Text(L("No devices added"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             Text(L("You left them out for now. Add them any time under Settings, Look for devices."), style = Type.body, color = Theme.ink2)
-        } else if (model.added.isEmpty() && model.alreadySetUp.isEmpty()) {
+        } else if (model.nothingKnown) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
-            Text(L("Your box found no devices it knows on your network. You can set them up on the box's page."), style = Type.body, color = Theme.ink2)
+            Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."), style = Type.body, color = Theme.ink2)
+            PageGuidance(model)
         } else {
             Text(L("Your home is set up."), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         }
@@ -374,7 +401,162 @@ private fun Summary(model: DeviceSetupModel) {
         }
         if (model.unrecognised > 0) {
             Text(NodeWords.format("%@ more answered that FTW does not know yet.", "${model.unrecognised}"), style = Type.footnote, color = Theme.ink2)
+            Text(
+                model.unknown.joinToString("\n") { if (it.port == 502) it.ip else "${it.ip}:${it.port}" },
+                style = Theme.mono(13.sp),
+                color = Theme.ink,
+            )
         }
+    }
+}
+
+/** The owner picks a device the scan did not know, then says where it is. */
+@Composable
+private fun Choosing(model: DeviceSetupModel) {
+    var query by remember { mutableStateOf("") }
+    val choice = model.chosen
+    Column(Modifier.fillMaxWidth().testTag("devices.manual"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        when {
+            choice != null -> HandForm(model, choice)
+            model.catalogLoading -> Text(
+                L("One moment…"),
+                style = CALLOUT,
+                color = Theme.ink2,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
+            model.catalog.isEmpty() -> {
+                if (model.message == null) {
+                    Text(L("Your box has no list of devices to add by hand."), style = Type.body, color = Theme.ink2)
+                }
+                PageGuidance(model)
+            }
+            else -> DriverList(model, query) { query = it }
+        }
+    }
+}
+
+@Composable
+private fun DriverList(model: DeviceSetupModel, query: String, onQuery: (String) -> Unit) {
+    val rows = model.matching(query)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(L("Which device is it?"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        HandField(L("Search"), query, onQuery, "devices.search", KeyboardType.Text)
+        if (model.unknown.isNotEmpty()) Scanned(model)
+        val shape = RoundedCornerShape(Theme.radius)
+        Column(Modifier.fillMaxWidth().background(Theme.raised, shape).border(1.dp, Theme.hairline, shape)) {
+            rows.forEachIndexed { index, choice ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { model.pick(choice) }.padding(14.dp).testTag("devices.driver.${choice.catalogID}"),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
+                        Icon(symbol(choice.reads), contentDescription = null, tint = Theme.solar, modifier = Modifier.size(20.dp))
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(choice.name, style = Type.body, color = Theme.ink)
+                        val detail = if (choice.hybrid) L("Inverter and battery") else choice.maker.orEmpty()
+                        if (detail.isNotEmpty()) Text(detail, style = Type.footnote, color = Theme.ink2)
+                    }
+                }
+                if (index != rows.lastIndex) HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp, color = Theme.hairline)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandForm(model: DeviceSetupModel, choice: DriverChoice) {
+    val note = model.note(choice)
+    val shape = RoundedCornerShape(Theme.radius)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(choice.name, style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
+        choice.maker?.let { Text(it, style = CALLOUT, color = Theme.ink2) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (line in note.lines) Text(line, style = CALLOUT, color = Theme.ink2)
+            if (choice.readsOnly) Text(L("FTW reads this device. It does not steer it yet."), style = CALLOUT, color = Theme.ink2)
+            choice.setupHint?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Type.footnote, color = Theme.ink2) }
+        }
+        if (model.unknown.isNotEmpty()) Scanned(model)
+        Column(Modifier.fillMaxWidth().background(Theme.raised, shape).border(1.dp, Theme.hairline, shape).padding(vertical = 6.dp)) {
+            HandField(L("Address on the home network"), model.address, model::editAddress, "devices.address", KeyboardType.Uri, "192.168.1.50")
+            HorizontalDivider(thickness = 0.5.dp, color = Theme.hairline)
+            HandField(L("Port"), model.portText, { model.portText = it }, "devices.port", KeyboardType.Number, "502")
+            Text(
+                if (choice.catalogID == "huawei") L("Usually 502. If it does not answer, try 6607.") else L("Usually 502."),
+                style = Type.footnote,
+                color = Theme.ink2,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            note.otherPort?.let { other ->
+                val shown = if (model.portText == "$other") 502 else other
+                SetupQuiet(NodeWords.format("Use port %@", "$shown"), "devices.otherPort") { model.usePort(shown) }
+            }
+            HorizontalDivider(thickness = 0.5.dp, color = Theme.hairline)
+            HandField(L("Unit ID"), model.unitText, { model.unitText = it }, "devices.unit", KeyboardType.Number, "1")
+            Text(L("Usually 1."), style = Type.footnote, color = Theme.ink2, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        }
+    }
+}
+
+/** Addresses the scan saw and did not recognise, so the owner does not have to hunt for one. */
+@Composable
+private fun Scanned(model: DeviceSetupModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(L("Not recognised yet"), style = Type.footnote, color = Theme.ink3)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (device in model.unknown) {
+                val label = if (device.port == 502) device.ip else "${device.ip}:${device.port}"
+                val on = model.address == device.ip
+                GlassButton(
+                    onClick = { model.use(device) },
+                    modifier = Modifier.testTag("devices.unknown.${device.ip}"),
+                    prominent = on,
+                ) {
+                    Text(label, style = Theme.mono(13.sp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HandField(label: String, value: String, change: (String) -> Unit, tag: String, keyboard: KeyboardType, placeholder: String = "") {
+    OutlinedTextField(
+        value = value,
+        onValueChange = change,
+        label = { Text(label) },
+        placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Theme.ink, unfocusedTextColor = Theme.ink,
+            focusedBorderColor = Theme.ink, unfocusedBorderColor = Theme.ink3,
+            focusedLabelColor = Theme.ink2, unfocusedLabelColor = Theme.ink2,
+            cursorColor = Theme.ink,
+        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(tag),
+    )
+}
+
+/** Where the box's own page is, and what it asks for when the phone was set up with a passkey. */
+@Composable
+private fun PageGuidance(model: DeviceSetupModel) {
+    val uri = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            L("On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code."),
+            style = Type.footnote,
+            color = Theme.ink2,
+        )
+        Text(
+            model.page,
+            style = Theme.mono(16.sp),
+            color = Theme.ink,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier.clickable { runCatching { uri.openUri(model.page) } }.testTag("devices.page"),
+        )
     }
 }
 
@@ -422,9 +604,28 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
                 else -> L("Add")
             }
             SetupProminent(label, "devices.add", enabled = model.phase == Phase.OFFERING) { run { model.add() } }
-            SetupQuiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { run { model.skip() } }
+            if (model.current?.byHand == true) {
+                SetupQuiet(L("Back"), "devices.back", enabled = model.phase == Phase.OFFERING) { model.back() }
+            } else {
+                SetupQuiet(L("Skip"), "devices.skip", enabled = model.phase == Phase.OFFERING) { run { model.skip() } }
+            }
         }
-        Phase.DONE -> SetupProminent(L("Go to my home"), "devices.done", action = onDone)
+        Phase.DONE -> if (model.nothingKnown) {
+            SetupProminent(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            SetupQuiet(L("Look again"), "devices.lookAgain") { run { model.start() } }
+            SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
+        } else {
+            SetupProminent(L("Go to my home"), "devices.done", action = onDone)
+            if (model.unrecognised > 0) SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+        }
+        Phase.CHOOSING -> {
+            if (model.chosen != null) {
+                SetupProminent(L("Add"), "devices.add", enabled = model.address.isNotBlank()) {
+                    if (model.confirmManual()) run { model.add() }
+                }
+            }
+            SetupQuiet(L("Back"), "devices.back") { model.back() }
+        }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }
             SetupQuiet(L("Set up later"), "devices.later", action = onDone)
