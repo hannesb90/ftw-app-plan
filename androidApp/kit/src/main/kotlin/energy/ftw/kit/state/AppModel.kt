@@ -152,6 +152,12 @@ public class AppModel(
     /** The pairing screen, opened from a home that has lost its way in. */
     public var recovering: Boolean by mutableStateOf(false)
 
+    /**
+     * The owner asked to pair a home while one is open, or the demo: the
+     * start screen, with Back to what is open behind it.
+     */
+    public var pairingAnother: Boolean by mutableStateOf(false)
+
     /** A pairing link that arrived from outside, shown before it is trusted. */
     public var offeredLink: String? by mutableStateOf(null)
 
@@ -231,7 +237,7 @@ public class AppModel(
     }
 
     /** Nothing paired and nothing to show: the only screen is pairing. */
-    public val needsPairing: Boolean get() = home == null || recovering || offeredLink != null
+    public val needsPairing: Boolean get() = home == null || recovering || pairingAnother || offeredLink != null
 
     /**
      * The launch path: a paired phone paints its cached home at once and
@@ -258,6 +264,7 @@ public class AppModel(
         sites.setCurrent(siteId)
         site.start()
         recovering = false
+        pairingAnother = false
         suspended = false
         scope.launch { connect() }
     }
@@ -415,7 +422,7 @@ public class AppModel(
             return
         }
         val current = site?.siteId
-        if (connectHelp == null && !recovering && current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
+        if (connectHelp == null && !recovering && !pairingAnother && current != null && SiteList.siteID(enrollment.boxStaticPublic) == current && sites.get(current)?.cloudHome != null) return
         offeredLink = link
     }
 
@@ -423,6 +430,7 @@ public class AppModel(
     public fun paired(siteId: String, newBox: Boolean = false) {
         offeredLink = null
         recovering = false
+        pairingAnother = false
         pairedAtMs = scheduler.nowMs
         open(siteId)
         settingUpDevices = newBox
@@ -490,6 +498,7 @@ public class AppModel(
         home = models
         isDemo = true
         recovering = false
+        pairingAnother = false
         offeredLink = null
         connectHelp = null
         site.start()
@@ -520,6 +529,7 @@ public class AppModel(
         files?.clear()
         connectHelp = null
         recovering = false
+        pairingAnother = false
     }
 
     /**

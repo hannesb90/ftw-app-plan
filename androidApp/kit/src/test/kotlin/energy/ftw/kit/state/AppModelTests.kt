@@ -370,6 +370,42 @@ class ShellTests {
     }
 
     /**
+     * Pair a home, from Settings: the same start as a phone with no home
+     * has, where Discover looks, and Back leads to the home that is open. A
+     * link to that very home is asked about there, not let go.
+     */
+    @Test
+    fun pairingOneMoreHomeHasTheSameStartAndAWayBack() = runTest {
+        val world = World(this)
+        val app = world.app()
+        val url = world.pairingURL
+        world.pair(app, url)
+        assertFalse(app.needsPairing)
+
+        app.pairingAnother = true
+        assertTrue(app.needsPairing)
+        val pair = PairModel(app, MemoryDefaults())
+        assertTrue(pair.noBoxYet)
+        assertFalse(pair.canDemo)
+        assertEquals(PairModel.Chapter.Start, pair.chapter)
+        assertEquals(PairModel.Back.HOME, pair.back)
+        pair.scan()
+        assertEquals(PairModel.Back.START, pair.back)
+        pair.goBack()
+        assertEquals(PairModel.Back.HOME, pair.back)
+        pair.goBack()
+        assertFalse(app.pairingAnother)
+        assertFalse(app.needsPairing)
+        assertNotNull(app.home)
+
+        app.offer(url)
+        assertNull(app.offeredLink)
+        app.pairingAnother = true
+        app.offer(url)
+        assertEquals(url, app.offeredLink)
+    }
+
+    /**
      * The start's second way in: the camera, from there the typed code, and
      * Back the same way out. Nothing typed for one try is held for the next.
      */

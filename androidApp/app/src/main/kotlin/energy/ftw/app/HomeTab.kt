@@ -123,7 +123,7 @@ private fun Homes(app: AppModel) {
                 }) { app.open(h.siteId) }
             }
         } + listOf<@Composable () -> Unit> {
-            ListRow(CloudWords.text("Pair a home"), symbol = Symbol.QR, modifier = Modifier.testTag("homes.pair")) { app.recovering = true }
+            ListRow(CloudWords.text("Pair a home"), symbol = Symbol.QR, modifier = Modifier.testTag("homes.pair")) { app.pairingAnother = true }
         },
     )
 }

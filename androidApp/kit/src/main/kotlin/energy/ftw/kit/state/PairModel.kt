@@ -250,7 +250,7 @@ public class PairModel(
     }
 
     /** The app has a simulated home to show. */
-    public val canDemo: Boolean get() = app.canDemo
+    public val canDemo: Boolean get() = app.canDemo && !app.pairingAnother
 
     public val chapter: Chapter
         get() {
@@ -321,7 +321,7 @@ public class PairModel(
      * No box on this phone yet, and none being recovered: the screen says
      * what FTW runs on and where to start.
      */
-    public val noBoxYet: Boolean get() = known == null && !app.recovering
+    public val noBoxYet: Boolean get() = known == null && !app.recovering || app.pairingAnother
 
     /**
      * Scanned with the camera or pasted: a deliberate act, so it pairs.
@@ -547,6 +547,9 @@ public class PairModel(
 
         /** From the typed code to the camera. */
         SCAN,
+
+        /** Out of pairing one more home, to the one that is open. */
+        HOME,
     }
 
     /**
@@ -564,6 +567,7 @@ public class PairModel(
      */
     public val back: Back?
         get() = if (stage == Stage.SCANNING) Back.START else if (stage == Stage.ENTERING_CODE) Back.SCAN else when (chapter) {
+            Chapter.Start -> if (app.pairingAnother) Back.HOME else null
             Chapter.Network -> if (typingNetwork && nearby.canShare) Back.CHOICES else Back.START
             Chapter.Waiting -> Back.START
             // Android's own: no system card stands over a look here, so
@@ -583,6 +587,7 @@ public class PairModel(
             }
             Back.START -> startOver()
             Back.SCAN -> scan()
+            Back.HOME -> app.pairingAnother = false
             null -> Unit
         }
     }

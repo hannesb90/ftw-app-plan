@@ -88,6 +88,9 @@ public final class AppModel {
     public private(set) var connectHelp: String?
     /// The pairing screen, opened from a home that has lost its way in.
     public var recovering = false
+    /// The owner asked to pair a home while one is open, or the demo: the
+    /// start screen, with Back to what is open behind it.
+    public var pairingAnother = false
     /// A pairing link that arrived from outside, shown before it is trusted.
     public var offeredLink: String?
     public private(set) var isDemo = false
@@ -205,7 +208,7 @@ public final class AppModel {
     }
 
     /// Nothing paired and nothing to show: the only screen is pairing.
-    public var needsPairing: Bool { home == nil || recovering || offeredLink != nil }
+    public var needsPairing: Bool { home == nil || recovering || pairingAnother || offeredLink != nil }
 
     /// The launch path: a paired phone paints its cached home at once and
     /// connects behind it.
@@ -238,6 +241,7 @@ public final class AppModel {
         sites.setCurrent(siteId)
         site.start()
         recovering = false
+        pairingAnother = false
         suspended = false
         Task { await connect() }
     }
@@ -393,7 +397,7 @@ public final class AppModel {
             offeredLink = link
             return
         }
-        if connectHelp == nil, !recovering, let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
+        if connectHelp == nil, !recovering, !pairingAnother, let current = site?.siteId, SiteList.siteID(enrollment.boxStaticPublic) == current, let saved = sites.get(current), saved.cloudHome != nil {
             return
         }
         offeredLink = link
@@ -403,6 +407,7 @@ public final class AppModel {
     public func paired(_ siteId: String, newBox: Bool = false) {
         offeredLink = nil
         recovering = false
+        pairingAnother = false
         pairedAtMs = scheduler.nowMs
         open(siteId)
         settingUpDevices = newBox
@@ -470,6 +475,7 @@ public final class AppModel {
         home = models
         isDemo = true
         recovering = false
+        pairingAnother = false
         offeredLink = nil
         connectHelp = nil
         site.start()
@@ -504,5 +510,6 @@ public final class AppModel {
         sharedWritten?()
         connectHelp = nil
         recovering = false
+        pairingAnother = false
     }
 }

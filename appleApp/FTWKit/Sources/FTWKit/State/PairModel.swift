@@ -176,7 +176,8 @@ public final class PairModel {
 
     /// No box on this phone yet, and none being recovered: the screen says
     /// what FTW runs on and where to start.
-    public var noBoxYet: Bool { known == nil && !app.recovering }
+    /// The same start is there for a home more, when the owner asks for it.
+    public var noBoxYet: Bool { known == nil && !app.recovering || app.pairingAnother }
 
     /// Scanned with the camera or pasted: a deliberate act, so it pairs.
     /// An assistant's consent page goes where its link goes.
@@ -365,6 +366,8 @@ public final class PairModel {
         case start
         /// From the typed code to the camera.
         case scan
+        /// Out of pairing one more home, to the one that is open.
+        case home
     }
 
     /// Back is offered where the owner chooses and nothing is under way:
@@ -375,6 +378,7 @@ public final class PairModel {
         if stage == .scanning { return .start }
         if stage == .enteringCode { return .scan }
         return switch chapter {
+        case .start: app.pairingAnother ? .home : nil
         case .network: typingNetwork && nearby.canShare ? .choices : .start
         case .waiting: .start
         case .looking: nearby.trouble != nil ? .start : nil
@@ -393,6 +397,8 @@ public final class PairModel {
             startOver()
         case .scan:
             scan()
+        case .home:
+            app.pairingAnother = false
         case nil:
             break
         }
