@@ -792,8 +792,10 @@ internal class PretendSetupBox : DeviceSetupBox {
                     if (tries == 1) return buildJsonObject { put("ok", false) }
                     return tried("pv", 3_420)
                 }
+                if (name == "huawei" || name == "solis") return tried("pv", 2_400)
                 tried(if (name == "garo") "ev" else "meter", -640)
             }
+            method == ApiMethod.GET && path == "/api/drivers/catalog" -> catalog()
             method == ApiMethod.POST && path == "/api/devices/add" -> {
                 added += body?.get("driver")?.get("name")?.string ?: ""
                 buildJsonObject { put("status", "ok") }
@@ -834,6 +836,33 @@ internal class PretendSetupBox : DeviceSetupBox {
             else -> null
         }
     }
+
+    /** Huawei and Solis, as `GET /api/drivers/catalog` lists them, so the manual path can be walked on this pretend box. */
+    private fun catalog(): JsonElement = buildJsonObject {
+        putJsonArray("entries") {
+            add(catalogEntry("huawei", "Huawei SUN2000 Hybrid Inverter", "Huawei", listOf("meter", "pv", "battery"), readOnly = true, hint = "Ask your installer to set Modbus TCP on the SDongle to Enable (unrestricted) in FusionSolar."))
+            add(catalogEntry("solis", "Solis hybrid inverter", "Ginlong Solis", listOf("meter", "pv", "battery"), readOnly = false, hint = "Fit an S2-WL-ST Wi-Fi/LAN logger and connect its LAN port to your router; it serves Modbus TCP on port 502."))
+            add(catalogEntry("sungrow", "Sungrow hybrid inverter", "Sungrow", listOf("meter", "pv", "battery"), readOnly = false, hint = null))
+        }
+    }
+
+    private fun catalogEntry(id: String, name: String, maker: String, reads: List<String>, readOnly: Boolean, hint: String?): JsonElement =
+        buildJsonObject {
+            put("id", id)
+            put("name", name)
+            put("manufacturer", maker)
+            put("path", "drivers/$id.lua")
+            put("filename", "$id.lua")
+            putJsonArray("protocols") { add("modbus") }
+            putJsonArray("capabilities") { for (read in reads) add(read) }
+            put("read_only", readOnly)
+            put("version", "2.2.2")
+            putJsonObject("connection_defaults") {
+                put("port", 502)
+                put("unit_id", 1)
+            }
+            if (hint != null) put("setup_hint", hint)
+        }
 
     private fun tried(type: String, watts: Int): JsonElement = buildJsonObject {
         put("ok", true)

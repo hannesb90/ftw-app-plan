@@ -592,7 +592,12 @@ final class PretendSetupBox: DeviceSetupBox {
                 if tries == 1 { return .object([("ok", .bool(false))]) }
                 return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string("pv")), ("raw_w", .number(3_420))])]))])
             }
+            if name == "huawei" || name == "solis" {
+                return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string("pv")), ("raw_w", .number(2_400))])]))])
+            }
             return .object([("ok", .bool(true)), ("readings", .array([.object([("type", .string(name == "garo" ? "ev" : "meter")), ("raw_w", .number(-640))])]))])
+        case (.get, "/api/drivers/catalog"):
+            return Self.catalog
         case (.post, "/api/devices/add"):
             added.append(body?["driver"]?["name"]?.string ?? "")
             return .object([("status", .string("ok"))])
@@ -610,6 +615,27 @@ final class PretendSetupBox: DeviceSetupBox {
         default:
             return nil
         }
+    }
+
+    /// Huawei and Solis, as `GET /api/drivers/catalog` lists them, so the
+    /// manual path can be walked on this pretend box.
+    private static let catalog: JSON = .object([("entries", .array([
+        catalogEntry("huawei", "Huawei SUN2000 Hybrid Inverter", maker: "Huawei", reads: ["meter", "pv", "battery"], readOnly: true, hint: "Ask your installer to set Modbus TCP on the SDongle to Enable (unrestricted) in FusionSolar."),
+        catalogEntry("solis", "Solis hybrid inverter", maker: "Ginlong Solis", reads: ["meter", "pv", "battery"], readOnly: false, hint: "Fit an S2-WL-ST Wi-Fi/LAN logger and connect its LAN port to your router; it serves Modbus TCP on port 502."),
+        catalogEntry("sungrow", "Sungrow hybrid inverter", maker: "Sungrow", reads: ["meter", "pv", "battery"], readOnly: false, hint: nil),
+    ]))])
+
+    private static func catalogEntry(_ id: String, _ name: String, maker: String, reads: [String], readOnly: Bool, hint: String?) -> JSON {
+        var fields: [(String, JSON)] = [
+            ("id", .string(id)), ("name", .string(name)), ("manufacturer", .string(maker)),
+            ("path", .string("drivers/\(id).lua")), ("filename", .string("\(id).lua")),
+            ("protocols", .array([.string("modbus")])),
+            ("capabilities", .array(reads.map { .string($0) })),
+            ("read_only", .bool(readOnly)), ("version", .string("2.2.2")),
+            ("connection_defaults", .object([("port", .number(502)), ("unit_id", .number(1))])),
+        ]
+        if let hint { fields.append(("setup_hint", .string(hint))) }
+        return .object(fields)
     }
 
     private static func device(_ ip: String, _ name: String, maker: String, model: String?, reads: [String]) -> JSON {
