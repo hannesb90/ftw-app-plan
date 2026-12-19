@@ -72,6 +72,9 @@ internal enum class Symbol(val sfName: String) {
     XMARK("xmark"),
     SPARKLES("sparkles"),
     BUBBLES("bubble.left.and.bubble.right"),
+    KEYBOARD("keyboard"),
+    PICTURE("photo"),
+    CAMERA_OFF("video.slash"),
     ;
 
     val vector: ImageVector get() = built.getOrPut(this) { build(this) }
@@ -146,6 +149,9 @@ internal enum class Symbol(val sfName: String) {
             ELLIPSIS -> vector(fill = listOf(circle(7.8, 12.0, 1.2), circle(12.0, 12.0, 1.2), circle(16.2, 12.0, 1.2)), stroke = listOf(RING))
             BELL -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0"))
             BELL_SLASH -> vector(stroke = listOf(BELL_PATH, "M10,20.5a2,2 0 0 0 4,0", "M4,3.5l16,17"))
+            KEYBOARD -> vector(stroke = listOf("M4.5,6h15a2,2 0 0 1 2,2v8a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2V8a2,2 0 0 1 2,-2Z", "M6.2,9.6h0.01M9.1,9.6h0.01M12,9.6h0.01M14.9,9.6h0.01M17.8,9.6h0.01M6.2,12.4h0.01M9.1,12.4h0.01M12,12.4h0.01M14.9,12.4h0.01M17.8,12.4h0.01", "M8.5,15.2h7"))
+            PICTURE -> vector(stroke = listOf("M5,4.5h14a2,2 0 0 1 2,2v11a2,2 0 0 1 -2,2H5a2,2 0 0 1 -2,-2v-11a2,2 0 0 1 2,-2Z", "M3.4,17l4.8,-4.8a1.4,1.4 0 0 1 2,0l3.2,3.2l1.9,-1.9a1.4,1.4 0 0 1 2,0l3.4,3.4", circle(15.6, 9.0, 1.5)))
+            CAMERA_OFF -> vector(stroke = listOf("M4.5,6.5h9a2,2 0 0 1 2,2v7a2,2 0 0 1 -2,2h-9a2,2 0 0 1 -2,-2v-7a2,2 0 0 1 2,-2Z", "M15.5,11l5.5,-3.2v8.4L15.5,13", "M4,3.5l16,17"))
             XMARK -> vector(stroke = listOf("M6.5,6.5l11,11M17.5,6.5l-11,11"), width = 2f)
             SPARKLES -> vector(
                 stroke = listOf(
