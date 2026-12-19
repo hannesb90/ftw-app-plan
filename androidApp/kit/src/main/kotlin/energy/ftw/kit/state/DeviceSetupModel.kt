@@ -190,6 +190,12 @@ public class DeviceSetupModel(
     /** How many of those there are. */
     public val unrecognised: Int get() = unknown.size
 
+    /**
+     * The end offers one more device by hand: something answered that FTW
+     * does not know, or the owner has just added one that way.
+     */
+    public val offersByHand: Boolean get() = unrecognised > 0 || offers.any { it.byHand }
+
     /** Modbus drivers the box can add by hand. */
     public var catalog: List<DriverChoice> by mutableStateOf(emptyList())
         private set
@@ -364,8 +370,20 @@ public class DeviceSetupModel(
     private suspend fun goOn(offer: Offer, outcome: Outcome) {
         if (index + 1 == offers.size) plan.load()
         outcomes = outcomes + (offer.id to outcome)
+        if (outcome is Outcome.Added) know(offer.address)
         index += 1
         show()
+    }
+
+    /**
+     * A device was added at [added]: it no longer counts among those that
+     * answered and were not known, and the next one's form starts without it.
+     */
+    private fun know(added: String) {
+        unknown = unknown.filterNot { it.ip == added }
+        if (homeAddress(address)?.host != added) return
+        address = ""
+        pinnedPort = 0
     }
 
     /** The next offer, or the end. */

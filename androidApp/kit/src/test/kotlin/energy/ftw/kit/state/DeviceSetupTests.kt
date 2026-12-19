@@ -313,6 +313,11 @@ class DeviceSetupTests {
         assertTrue(setup.message!!.contains("6607"))
         setup.add()
         assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
+        // Added, it is known: nothing is left that FTW does not know, the
+        // next device's form starts empty, and the end still offers one.
+        assertEquals(0, setup.unrecognised)
+        assertEquals("", setup.address)
+        assertTrue(setup.offersByHand)
         val driver = box.adds.first()["driver"]
         assertEquals("huawei", driver?.get("name")?.string)
         assertEquals("drivers/huawei.lua", driver?.get("lua")?.string)

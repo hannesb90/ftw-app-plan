@@ -175,7 +175,11 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
                 Part.Nothing -> Unit
             }
         }
-        model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
+        // The form by hand is taller than the screen: what is wrong with it
+        // stands at the foot, over Add.
+        if (model.phase != Phase.CHOOSING || model.chosen == null) {
+            model.message?.let { Problem(it, Modifier.padding(top = if (part == Part.Nothing) 0.dp else 20.dp)) }
+        }
     }
 }
 
@@ -322,7 +326,8 @@ private fun OfferCard(model: DeviceSetupModel, offer: Offer, place: Int) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // With large text the words wrap; the address never does.
-                    Text(L("Found on your network"), style = Type.footnote, color = Theme.ink2, modifier = Modifier.weight(1f))
+                    // An address the owner typed was not found by anyone yet.
+                    Text(if (offer.byHand) L("Address on the home network") else L("Found on your network"), style = Type.footnote, color = Theme.ink2, modifier = Modifier.weight(1f))
                     Text(offer.address, style = Theme.mono(13.sp), color = Theme.ink3, softWrap = false, maxLines = 1)
                 }
                 // What a tried device read comes in softly, and its room with it.
@@ -603,10 +608,11 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
             SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
         } else {
             SetupProminent(L("Go to my home"), "devices.done", action = onDone)
-            if (model.unrecognised > 0) SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            if (model.offersByHand) SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
         }
         Phase.CHOOSING -> {
             if (model.chosen != null) {
+                model.message?.let { Problem(it, Modifier.fillMaxWidth()) }
                 SetupProminent(L("Add"), "devices.add", enabled = model.address.isNotBlank()) {
                     if (model.confirmManual()) run { model.add() }
                 }

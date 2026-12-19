@@ -30,7 +30,7 @@ struct DeviceSetupView: View {
                     // What a tried device read, and a sentence, come in
                     // softly; the parts hand over by their transitions.
                     .animation(.easeOut(duration: 0.25), value: model.reading)
-                if let message = model.message {
+                if let message = model.message, !fillingIn {
                     Problem(message).accessibilityIdentifier("devices.problem")
                 }
             } foot: {
@@ -39,6 +39,10 @@ struct DeviceSetupView: View {
             .task { if model.phase == .starting { await model.start() } }
         }
     }
+
+    /// The owner fills in a device by hand. The form is taller than the
+    /// screen, so what is wrong with it stands at the foot, over Add.
+    private var fillingIn: Bool { model.phase == .choosing && model.chosen != nil }
 
     // MARK: the page
 
@@ -111,7 +115,8 @@ struct DeviceSetupView: View {
                     }
                 }
                 HStack {
-                    Text(L("Found on your network"))
+                    // An address the owner typed was not found by anyone yet.
+                    Text(offer.byHand ? L("Address on the home network") : L("Found on your network"))
                         .font(.footnote)
                         .foregroundStyle(Theme.fgDim)
                     Spacer()
@@ -232,6 +237,8 @@ struct DeviceSetupView: View {
                 list
             }
         }
+        // The page's name beside its fields' and rows' own, not over them.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("devices.manual")
     }
 
@@ -405,7 +412,7 @@ struct DeviceSetupView: View {
             } else {
                 SetupButton(L("Go to my home")) { done() }
                     .accessibilityIdentifier("devices.done")
-                if model.unrecognised > 0 {
+                if model.offersByHand {
                     Button(L("Add a device")) { Task { await model.beginManual() } }
                         .buttonStyle(.quiet)
                         .accessibilityIdentifier("devices.addByHand")
@@ -413,6 +420,11 @@ struct DeviceSetupView: View {
             }
         case .choosing:
             if model.chosen != nil {
+                if let message = model.message {
+                    Problem(message)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("devices.problem")
+                }
                 SetupButton(L("Add")) {
                     if model.confirmManual() { Task { await model.add() } }
                 }

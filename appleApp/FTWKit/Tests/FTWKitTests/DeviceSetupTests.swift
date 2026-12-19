@@ -235,7 +235,7 @@ final class ScriptedSetupBox: DeviceSetupBox {
     }
 
     /// The scan saw a Solis it does not know. The owner picks Huawei or Solis, with the port the dongle actually uses.
-    @Test func aDeviceTheScanDoesNotKnowCanBeAddedByHand() async {
+    @Test func aDeviceTheScanDoesNotKnowCanBeAddedByHand() async throws {
         let seen = JSON.object([
             ("state", .string("done")),
             ("devices", .array([.object([("ip", .string("192.168.1.50")), ("port", .number(502)), ("protocol", .string("modbus"))])])),
@@ -269,6 +269,11 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(setup.message?.contains("6607") == true)
         await setup.add()
         #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
+        // Added, it is known: nothing is left that FTW does not know, the
+        // next device's form starts empty, and the end still offers one.
+        #expect(setup.unrecognised == 0)
+        #expect(setup.address.isEmpty)
+        #expect(setup.offersByHand)
         let driver = box.adds.first?["driver"]
         #expect(driver?["name"]?.string == "huawei")
         #expect(driver?["lua"]?.string == "drivers/huawei.lua")

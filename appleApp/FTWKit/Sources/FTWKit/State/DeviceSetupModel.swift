@@ -140,6 +140,10 @@ public final class DeviceSetupModel {
     public private(set) var unknown: [UnknownDevice] = []
     /// How many of those there are.
     public var unrecognised: Int { unknown.count }
+
+    /// The end offers one more device by hand: something answered that FTW
+    /// does not know, or the owner has just added one that way.
+    public var offersByHand: Bool { unrecognised > 0 || offers.contains(where: \.byHand) }
     /// Modbus drivers the box can add by hand.
     public private(set) var catalog: [DriverChoice] = []
     /// The catalog is on its way.
@@ -291,6 +295,7 @@ public final class DeviceSetupModel {
     private func goOn(_ offer: Offer, _ outcome: Outcome) async {
         if index + 1 == offers.count { await plan.load() }
         outcomes[offer.id] = outcome
+        if case .added = outcome { know(offer.address) }
         index += 1
         show()
     }
@@ -424,6 +429,15 @@ public final class DeviceSetupModel {
         address = device.ip
         pinnedPort = device.port
         portText = "\(device.port)"
+    }
+
+    /// A device was added at `address`: it no longer counts among those that
+    /// answered and were not known, and the next one's form starts without it.
+    private func know(_ address: String) {
+        unknown.removeAll { $0.ip == address }
+        guard let typed = Self.homeAddress(self.address), typed.host == address else { return }
+        self.address = ""
+        pinnedPort = 0
     }
 
     /// The owner is typing the address. A scanned address keeps its port.
