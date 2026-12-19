@@ -169,6 +169,7 @@ struct PairCode: View {
     let connect: () -> Void
     private enum Field { case code, address, password }
     @FocusState private var typing: Field?
+    @Environment(\.colorScheme) private var look
 
     var body: some View {
         VStack(spacing: 20) {
@@ -191,7 +192,9 @@ struct PairCode: View {
                     }
                     .labelStyle(.titleOnly)
                     .buttonBorderShape(.capsule)
-                    .tint(Theme.accentFill)
+                    // iOS writes white on this button whatever the tint, and
+                    // dims a light one until it looks switched off.
+                    .tint(look == .dark ? Theme.controlEdge : Theme.fgDim)
                 }
                 .padding(.trailing, 12)
                 if !model.codeHasAddress {
