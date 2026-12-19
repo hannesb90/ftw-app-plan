@@ -13,6 +13,9 @@ import SwiftUI
 struct QRScanner: View {
     var onCode: (String) -> Void
     @State private var view: Sight = .asking
+    /// Kept, not asked for as the frame draws: the answer to the system's
+    /// question must draw the frame again.
+    @State private var allowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
     @State private var settled = false
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.openURL) private var openURL
@@ -35,7 +38,7 @@ struct QRScanner: View {
             Color.black
             switch view {
             case .asking, .showing:
-                if AVCaptureDevice.authorizationStatus(for: .video) == .authorized {
+                if allowed {
                     CameraView(onCode: onCode, onPicture: { view = .showing }, onTrouble: { view = .none })
                     // The picture comes out from under the dark: a preview
                     // that is itself see-through need not be drawn, and then
@@ -72,7 +75,9 @@ struct QRScanner: View {
         .task {
             switch AVCaptureDevice.authorizationStatus(for: .video) {
             case .authorized: break
-            case .notDetermined: view = await AVCaptureDevice.requestAccess(for: .video) ? .asking : .refused
+            case .notDetermined:
+                allowed = await AVCaptureDevice.requestAccess(for: .video)
+                if !allowed { view = .refused }
             default: view = .refused
             }
             if view == .asking, AVCaptureDevice.default(for: .video) == nil { view = .none }
