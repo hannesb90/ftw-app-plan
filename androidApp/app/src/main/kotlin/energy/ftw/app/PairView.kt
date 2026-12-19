@@ -3,6 +3,7 @@ package energy.ftw.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -34,8 +35,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import energy.ftw.app.platform.NearbyTrace
 import energy.ftw.app.platform.PreferencesDefaults
@@ -95,33 +94,35 @@ internal fun PairView(app: AppModel, model: PairModel, scope: CoroutineScope) {
     BackHandler(enabled = model.stage == Stage.INTRO && model.offeredFingerprint != null) { model.declineOffer() }
     BackHandler(enabled = model.stage == Stage.INTRO && model.offeredFingerprint == null && app.recovering) { model.dismiss() }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Theme.ground).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        val wide = maxWidth
-        val tall = maxHeight
+    Box(Modifier.fillMaxSize().background(Theme.ground).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         if (byCode) BackCircle(Modifier.align(Alignment.TopStart), back)
         Column(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
-                    .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                when {
-                    model.stage == Stage.SCANNING -> {
-                        Spacer(Modifier.height(UNDER_BACK))
-                        PairScan(model, camera(wide, tall), read)
+            // The room over the foot, which is as tall as its words need.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val wide = maxWidth - 40.dp
+                val tall = maxHeight
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+                        .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = PAGE),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when {
+                        model.stage == Stage.SCANNING -> {
+                            Spacer(Modifier.height(UNDER_BACK))
+                            PairScan(model, wide, tall - UNDER_BACK, read)
+                        }
+                        model.stage == Stage.ENTERING_CODE -> {
+                            Spacer(Modifier.height(UNDER_BACK))
+                            PairCode(model, connect)
+                        }
+                        model.offeredFingerprint != null || model.stage == Stage.PAIRING -> {
+                            Spacer(Modifier.height(maxOf(0.dp, minOf(tall * 0.16f, tall - 430.dp))))
+                            Linked(model)
+                        }
+                        // The start is NearbyPairView's: on its way back
+                        // there this page fades out empty.
+                        !model.noBoxYet -> Known(app, model)
                     }
-                    model.stage == Stage.ENTERING_CODE -> {
-                        Spacer(Modifier.height(UNDER_BACK))
-                        PairCode(model, connect)
-                    }
-                    model.offeredFingerprint != null || model.stage == Stage.PAIRING -> {
-                        Spacer(Modifier.height(maxOf(24.dp, minOf(tall * 0.16f, tall - 500.dp))))
-                        Linked(model)
-                    }
-                    // The start is NearbyPairView's: on its way back there
-                    // this page fades out empty.
-                    !model.noBoxYet -> Known(app, model)
                 }
             }
             Column(
@@ -133,12 +134,6 @@ internal fun PairView(app: AppModel, model: PairModel, scope: CoroutineScope) {
         }
     }
 }
-
-/**
- * The camera's side: the page's width, less where the page is short, so the
- * words over it and the ways under it fit with it.
- */
-private fun camera(wide: Dp, tall: Dp): Dp = minOf(wide - 40.dp, 380.dp, maxOf(180.dp, tall - UNDER_BACK - 300.dp))
 
 /**
  * A link that arrived from outside, before anything trusts it, and the
@@ -167,8 +162,8 @@ private fun Linked(model: PairModel) {
         compact = false,
         linked = true,
     )
-    model.message?.let { Problem(it) }
-    if (model.appBehind) UpdateApp()
+    model.message?.let { PairTrouble(it, Modifier.padding(top = 16.dp)) }
+    if (model.appBehind) Box(Modifier.padding(top = 16.dp)) { UpdateApp() }
 }
 
 /** A phone that holds a home: what it cannot do, or that nothing needs setting up again. */
@@ -238,12 +233,6 @@ private fun Foot(app: AppModel, model: PairModel, read: (String) -> Unit, connec
             PairTerms()
         }
     }
-}
-
-/** Something that did not work, in the alarm's colour. */
-@Composable
-private fun Problem(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = Modifier.testTag("pair.problem"))
 }
 
 /** Back stands above the camera and the code, so their words start under it. */

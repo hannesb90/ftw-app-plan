@@ -58,7 +58,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -157,17 +159,26 @@ private fun PairHeadline(title: String, note: String) {
 
 /** What went wrong, centred under what it is about. */
 @Composable
-private fun Trouble(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag("pair.problem"))
+internal fun PairTrouble(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Theme.alarm, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth().testTag("pair.problem"))
 }
 
-/** The camera, and where the code it looks for is. [side] is as large as the page has room for. */
+/**
+ * The camera, and where the code it looks for is. The frame is as large as
+ * [wide] and [tall] leave it under its words, whatever the text size; where
+ * they leave too little, the page scrolls.
+ */
 @Composable
-internal fun PairScan(model: PairModel, side: Dp, read: (String) -> Unit) {
+internal fun PairScan(model: PairModel, wide: Dp, tall: Dp, read: (String) -> Unit) {
+    val density = LocalDensity.current
+    var words by remember { mutableStateOf(96.dp) }
+    val side = minOf(wide, 380.dp, maxOf(180.dp, tall - words - 20.dp))
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        PairHeadline(L("Scan the QR code"), L("It is on the box's page in your browser:\nSettings → FTW app → Show pairing code"))
+        Box(Modifier.onSizeChanged { words = with(density) { it.height.toDp() } }) {
+            PairHeadline(L("Scan the QR code"), L("It is on the box's page in your browser:\nSettings → FTW app → Show pairing code"))
+        }
         CameraFrame(Modifier.size(side), read)
-        model.message?.let { Trouble(it) }
+        model.message?.let { PairTrouble(it) }
     }
 }
 
@@ -370,7 +381,7 @@ internal fun PairCode(model: PairModel, connect: () -> Unit) {
         }
         val message = model.message
         if (message != null) {
-            Trouble(message)
+            PairTrouble(message)
         } else {
             Text(
                 if (model.codeHasAddress) L("The link says which box it is.") else L("Stay on your home Wi-Fi. Home Assistant shows the QR code and the link, not the short code."),

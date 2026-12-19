@@ -92,12 +92,16 @@ struct PairHeadline: View {
     }
 }
 
-/// The camera, and where the code it looks for is.
+/// The camera, and where the code it looks for is. The frame is as large as
+/// the page leaves it under its words, whatever the text size; where that is
+/// too little, the page scrolls.
 struct PairScan: View {
     let model: PairModel
-    /// The camera's side: as large as the page has room for.
-    let side: CGFloat
+    let room: CGSize
     @State private var read = false
+    @State private var words: CGFloat = 88
+
+    private var side: CGFloat { max(min(room.width, 380, max(180, room.height - words - 20)), 1) }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -105,6 +109,7 @@ struct PairScan: View {
                 title: L("Scan the QR code"),
                 note: L("It is on the box's page in your browser:\nSettings → FTW app → Show pairing code")
             )
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { words = $0 }
             QRScanner { code in
                 NearbyTrace.say("pair: a code was read")
                 read = true

@@ -45,7 +45,7 @@ struct PairView: View {
                     VStack(spacing: 16) {
                         switch page {
                         case .scan:
-                            PairScan(model: model, side: Self.camera(geo.size))
+                            PairScan(model: model, room: CGSize(width: geo.size.width - 40, height: geo.size.height - Self.underBack - 8))
                                 .padding(.top, Self.underBack)
                                 .transition(.opacity)
                         case .code:
@@ -120,6 +120,11 @@ struct PairView: View {
                 // Nothing looks before Discover. A link from outside stands
                 // here as an offer, and pairs nothing before its own yes.
                 NearbyTrace.say("pair: \(chapter == .offer ? "a link, waiting for Connect" : "start screen, waiting for Discover") (phase \(model.nearby.phase))")
+                #if DEBUG
+                // `-FTWPairScan YES` opens on the camera, for a screenshot
+                // of it on a phone nobody taps.
+                if UserDefaults.standard.bool(forKey: "FTWPairScan"), chapter == .start { model.scan() }
+                #endif
             }
             // A look that saw no box, or a card closed, is the start again.
             .onChange(of: model.nearby.phase) { _, now in
@@ -149,12 +154,6 @@ struct PairView: View {
     /// Back stands above the camera and the code, so their words start
     /// under it.
     private static let underBack: CGFloat = 52
-
-    /// The camera's side: the page's width, less where the page is short,
-    /// so the words over it and the ways under it fit with it.
-    private static func camera(_ page: CGSize) -> CGFloat {
-        min(page.width - 40, 380, max(180, page.height - underBack - 150))
-    }
 
     /// The room above the start: the mark and its button stand in the
     /// middle of the room over the foot.
