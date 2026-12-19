@@ -97,6 +97,8 @@ import energy.ftw.app.now.NodeSymbols
 import energy.ftw.app.now.TextCap
 import energy.ftw.app.now.rememberReduceMotion
 import energy.ftw.charts.Theme
+import energy.ftw.kit.identity.AboutWords
+import energy.ftw.kit.identity.Origin
 import energy.ftw.kit.state.DeviceSetupBox
 import energy.ftw.kit.state.DeviceSetupModel
 import energy.ftw.kit.state.DeviceSetupModel.DriverChoice
@@ -170,7 +172,6 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
                 is Part.Offering -> OfferCard(model, shown.offer, shown.place)
                 Part.Summary -> Summary(model)
                 Part.Choosing -> Choosing(model)
-                Part.Page -> PageGuidance(model)
                 Part.Nothing -> Unit
             }
         }
@@ -231,9 +232,6 @@ private sealed interface Part {
     /** The owner is adding a device the scan did not know. */
     data object Choosing : Part
 
-    /** Where the box's own page is, when the look itself failed. */
-    data object Page : Part
-
     /** The box could not look: the sentence alone. */
     data object Nothing : Part
 }
@@ -243,7 +241,7 @@ private fun partOf(model: DeviceSetupModel): Part = when (model.phase) {
     Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> model.current?.let { Part.Offering(it, model.index) } ?: Part.Nothing
     Phase.DONE -> Part.Summary
     Phase.CHOOSING -> Part.Choosing
-    Phase.FAILED -> Part.Page
+    Phase.FAILED -> Part.Nothing
 }
 
 /**
@@ -388,7 +386,6 @@ private fun Summary(model: DeviceSetupModel) {
         } else if (model.nothingKnown) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."), style = Type.body, color = Theme.ink2)
-            PageGuidance(model)
         } else {
             Text(L("Your home is set up."), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
         }
@@ -429,7 +426,7 @@ private fun Choosing(model: DeviceSetupModel) {
                 if (model.message == null) {
                     Text(L("Your box has no list of devices to add by hand."), style = Type.body, color = Theme.ink2)
                 }
-                PageGuidance(model)
+                AssistantLink()
             }
             else -> DriverList(model, query) { query = it }
         }
@@ -540,23 +537,12 @@ private fun HandField(label: String, value: String, change: (String) -> Unit, ta
     )
 }
 
-/** Where the box's own page is, and what it asks for when the phone was set up with a passkey. */
+/** How to let an assistant in, for someone who would rather not fill the form. */
 @Composable
-private fun PageGuidance(model: DeviceSetupModel) {
+private fun AssistantLink() {
     val uri = LocalUriHandler.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            L("On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code."),
-            style = Type.footnote,
-            color = Theme.ink2,
-        )
-        Text(
-            model.page,
-            style = Theme.mono(16.sp),
-            color = Theme.ink,
-            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
-            modifier = Modifier.clickable { runCatching { uri.openUri(model.page) } }.testTag("devices.page"),
-        )
+    SetupQuiet(AboutWords.text("Ask your AI assistant"), "devices.assistant") {
+        runCatching { uri.openUri(Origin.assistantURL()) }
     }
 }
 
@@ -612,6 +598,7 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
         }
         Phase.DONE -> if (model.nothingKnown) {
             SetupProminent(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            AssistantLink()
             SetupQuiet(L("Look again"), "devices.lookAgain") { run { model.start() } }
             SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
         } else {
@@ -628,6 +615,7 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
         }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }
+            AssistantLink()
             SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         }
     }

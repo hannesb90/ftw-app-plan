@@ -55,7 +55,7 @@ struct DeviceSetupView: View {
         case .choosing:
             choosing.transition(Self.handOver)
         case .failed:
-            pageGuidance.transition(Self.handOver)
+            EmptyView()
         }
     }
 
@@ -163,7 +163,6 @@ struct DeviceSetupView: View {
                 Text(L("No devices found")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
                 Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."))
                     .foregroundStyle(Theme.fgDim)
-                pageGuidance
             } else {
                 Text(L("Your home is set up.")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
             }
@@ -228,7 +227,7 @@ struct DeviceSetupView: View {
                 if model.message == nil {
                     Text(L("Your box has no list of devices to add by hand.")).foregroundStyle(Theme.fgDim)
                 }
-                pageGuidance
+                assistantLink
             } else {
                 list
             }
@@ -360,27 +359,11 @@ struct DeviceSetupView: View {
         .padding(.vertical, 10)
     }
 
-    /// Where the box's own page is, and what it asks for when the phone was set up with a passkey.
-    private var pageGuidance: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L("On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code."))
-                .font(.footnote)
-                .foregroundStyle(Theme.fgDim)
-            Button(action: openPage) {
-                Text(model.page)
-                    .font(Theme.mono(.body, weight: .medium))
-                    .foregroundStyle(Theme.fg)
-                    .underline()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L("Open the box's page"))
-            .accessibilityIdentifier("devices.page")
-        }
-    }
-
-    private func openPage() {
-        guard let url = URL(string: model.page) else { return }
-        openURL(url)
+    /// How to let an assistant in, for someone who would rather not fill the form.
+    private var assistantLink: some View {
+        Button(AboutWords.text("Ask your AI assistant")) { openURL(Origin.assistantURL()) }
+            .buttonStyle(.quiet)
+            .accessibilityIdentifier("devices.assistant")
     }
 
     // MARK: the foot
@@ -412,6 +395,7 @@ struct DeviceSetupView: View {
             if model.nothingKnown {
                 SetupButton(L("Add a device")) { Task { await model.beginManual() } }
                     .accessibilityIdentifier("devices.addByHand")
+                assistantLink
                 Button(L("Look again")) { Task { await model.start() } }
                     .buttonStyle(.quiet)
                     .accessibilityIdentifier("devices.lookAgain")
@@ -441,6 +425,7 @@ struct DeviceSetupView: View {
         case .failed:
             SetupButton(L("Try again")) { Task { await model.start() } }
                 .accessibilityIdentifier("devices.again")
+            assistantLink
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.later")
