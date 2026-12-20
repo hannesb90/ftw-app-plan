@@ -43,8 +43,19 @@ final class PairByCodeE2E: XCTestCase {
         keep(app, "e2e-home-asks")
 
         asks.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["devices.looking"].firstMatch.waitForExistence(timeout: 30), "the box did not start to look")
+        let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
+        XCTAssertTrue(looking.waitForExistence(timeout: 30), "the box did not start to look")
         keep(app, "e2e-looking")
+
+        // By hand is there at once, beside the look: nobody waits for a look
+        // to name a device they know. Back from the list returns to the look.
+        let atOnce = app.buttons["devices.addByHand"]
+        XCTAssertTrue(atOnce.waitForExistence(timeout: 5), "by hand is not offered while the box looks")
+        atOnce.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 60), "no list of devices to add by hand")
+        keep(app, "e2e-by-hand-at-once")
+        app.buttons["devices.back"].tap()
+        XCTAssertTrue(looking.waitForExistence(timeout: 30), "Back from the list did not return to the look")
         let add = app.buttons["devices.add"], done = app.buttons["devices.done"], again = app.buttons["devices.again"], turnOn = app.buttons["plan.turnOn"]
         let deadline = Date().addingTimeInterval(240)
         var added = 0

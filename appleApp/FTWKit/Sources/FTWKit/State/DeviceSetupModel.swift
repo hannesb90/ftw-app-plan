@@ -193,6 +193,16 @@ public final class DeviceSetupModel {
         plan = PlanSetupModel(box: box, tick: tick)
     }
 
+    /// This run's look has given its answer. The list by hand is there at
+    /// once, beside a look that still runs and after one that failed: until
+    /// the look has answered, Back from the list looks again.
+    public private(set) var lookEnded = false
+    /// Back, from the list, returns to a look that has no answer yet.
+    public var backLooksAgain: Bool { phase == .choosing && chosen == nil && !lookEnded }
+    /// Counts the looks, so that one left for the list and started again
+    /// does not go on asking beside the new one.
+    @ObservationIgnored private var looks = 0
+
     /// The scan recognised nothing, so the owner is not done until they add one or leave.
     public var nothingKnown: Bool {
         offers.isEmpty && alreadySetUp.isEmpty && added.isEmpty
@@ -212,16 +222,22 @@ public final class DeviceSetupModel {
         phase = .starting
         message = nil
         chosen = nil
+        lookEnded = false
+        looks += 1
+        let mine = looks
         var tries = 0
         while true {
             do {
                 _ = try await box.call(.post, "/api/discovery", body: nil)
+                // The owner may have gone to the list by hand meanwhile.
+                guard mine == looks, phase == .starting else { return }
                 break
             } catch let e as BoxAPIError where Self.passing(e) && tries < Self.startTries {
                 tries += 1
                 await tick()
-                guard !Task.isCancelled, phase == .starting else { return }
+                guard !Task.isCancelled, mine == looks, phase == .starting else { return }
             } catch {
+                guard mine == looks, phase == .starting else { return }
                 fail(error, unknown: NodeWords.text("Your box can't look for devices yet."))
                 return
             }
@@ -229,7 +245,7 @@ public final class DeviceSetupModel {
         phase = .looking
         for _ in 0..<Self.lookTicks {
             await tick()
-            guard !Task.isCancelled, phase == .looking else { return }
+            guard !Task.isCancelled, mine == looks, phase == .looking else { return }
             let look: JSON?
             do {
                 look = try await box.call(.get, "/api/discovery", body: nil)
@@ -237,6 +253,7 @@ public final class DeviceSetupModel {
                 // A box that drops out a moment is asked again.
                 continue
             }
+            guard mine == looks, phase == .looking else { return }
             switch look?["state"]?.string {
             case "done":
                 await take(look)
@@ -254,6 +271,7 @@ public final class DeviceSetupModel {
     }
 
     private func take(_ look: JSON?) async {
+        lookEnded = true
         homeMeasured = look?["site_meter"]?.bool ?? false
         var fresh: [Offer] = []
         var before: [Offer] = []
@@ -405,11 +423,14 @@ public final class DeviceSetupModel {
     // MARK: adding a device the scan did not know
 
     /// Asks the box for its catalog and opens the form. Huawei and Solis come
-    /// first. A new box restarts once right after it is paired, to take the
-    /// home's time zone: a box that does not answer yet is asked again for a
-    /// while, as a look asks it.
+    /// first. It is there at once, beside a look that still runs and after
+    /// one that failed: nobody waits for a look to name a device they know.
+    /// The look is left then, and Back from the list looks again. A new box
+    /// restarts once right after it is paired, to take the home's time
+    /// zone: a box that does not answer yet is asked again for a while, as
+    /// a look asks it.
     public func beginManual() async {
-        guard phase == .done || phase == .choosing else { return }
+        guard [.starting, .looking, .failed, .done, .choosing].contains(phase) else { return }
         phase = .choosing
         message = nil
         chosen = nil

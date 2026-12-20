@@ -250,6 +250,23 @@ public class DeviceSetupModel(
     /** The offers added, in order. */
     public val added: List<Offer> get() = offers.filter { outcomes[it.id] is Outcome.Added }
 
+    /**
+     * This run's look has given its answer. The list by hand is there at
+     * once, beside a look that still runs and after one that failed: until
+     * the look has answered, Back from the list looks again.
+     */
+    public var lookEnded: Boolean by mutableStateOf(false)
+        private set
+
+    /** Back, from the list, returns to a look that has no answer yet. */
+    public val backLooksAgain: Boolean get() = phase == Phase.CHOOSING && chosen == null && !lookEnded
+
+    /**
+     * Counts the looks, so that one left for the list and started again does
+     * not go on asking beside the new one.
+     */
+    private var looks = 0
+
     /** The scan recognised nothing, so the owner is not done until they add one or leave. */
     public val nothingKnown: Boolean get() = offers.isEmpty() && alreadySetUp.isEmpty() && added.isEmpty()
 
@@ -278,13 +295,19 @@ public class DeviceSetupModel(
         phase = Phase.STARTING
         message = null
         chosen = null
+        lookEnded = false
+        looks += 1
+        val mine = looks
         var tries = 0
         while (true) {
             try {
                 box.call(ApiMethod.POST, "/api/discovery", null)
+                // The owner may have gone to the list by hand meanwhile.
+                if (mine != looks || phase != Phase.STARTING) return
                 break
             } catch (e: Exception) {
                 leaveIfCancelled()
+                if (mine != looks || phase != Phase.STARTING) return
                 if (e !is BoxApiError || !passing(e) || tries >= START_TRIES) {
                     fail(e, unknown = NodeWords.text("Your box can't look for devices yet."))
                     return
@@ -292,14 +315,14 @@ public class DeviceSetupModel(
                 tries += 1
                 tick()
                 leaveIfCancelled()
-                if (phase != Phase.STARTING) return
+                if (mine != looks || phase != Phase.STARTING) return
             }
         }
         phase = Phase.LOOKING
         for (ask in 0 until LOOK_TICKS) {
             tick()
             leaveIfCancelled()
-            if (phase != Phase.LOOKING) return
+            if (mine != looks || phase != Phase.LOOKING) return
             val look = try {
                 box.call(ApiMethod.GET, "/api/discovery", null)
             } catch (_: Exception) {
@@ -307,6 +330,7 @@ public class DeviceSetupModel(
                 // A box that drops out a moment is asked again.
                 continue
             }
+            if (mine != looks || phase != Phase.LOOKING) return
             when (look?.get("state")?.string) {
                 "done" -> {
                     take(look)
@@ -324,6 +348,7 @@ public class DeviceSetupModel(
     }
 
     private suspend fun take(look: JsonElement?) {
+        lookEnded = true
         homeMeasured = look?.get("site_meter")?.bool ?: false
         val fresh = mutableListOf<Offer>()
         val before = mutableListOf<Offer>()
@@ -441,11 +466,15 @@ public class DeviceSetupModel(
 
     /**
      * Asks the box for its catalog and opens the form. Huawei and Solis come
-     * first. It is also where an owner who knows the device begins, with no
-     * look before it.
+     * first. It is there at once, beside a look that still runs and after
+     * one that failed: nobody waits for a look to name a device they know.
+     * The look is left then, and Back from the list looks again. A new box
+     * restarts once right after it is paired, to take the home's time zone:
+     * a box that does not answer yet is asked again for a while, as a look
+     * asks it.
      */
     public suspend fun beginManual() {
-        if (phase != Phase.DONE && phase != Phase.CHOOSING) return
+        if (phase !in setOf(Phase.STARTING, Phase.LOOKING, Phase.FAILED, Phase.DONE, Phase.CHOOSING)) return
         phase = Phase.CHOOSING
         message = null
         chosen = null

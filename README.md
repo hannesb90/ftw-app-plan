@@ -67,9 +67,9 @@ in srcfl/ftw.
 
 Devices are no step of that setup. A home whose box has no device asks its
 owner for them on the Now view, and Settings has the same Add a device at
-any time: the box looks on the home's network, and a device it does not
-know is named by hand inside the same page. That is the one way to add a
-device, as on the box's own page. Settings also has Turn on the plan when
+any time: the box looks on the home's network, and by hand is inside the
+same page from the start, so nobody waits for a look to name a device
+they know. That is the one way to add a device, as on the box's own page. Settings also has Turn on the plan when
 the home has a battery and its plan is off. However the phone was paired,
 with a new box or with a QR code, a code or a link, the home behaves the
 same.

@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import FTWKit
 
+/// Something done once, at a moment a test picks: a tap at a look's first tick.
+@MainActor
+final class Once {
+    var act: (() async -> Void)?
+    func run() async {
+        let now = act
+        act = nil
+        await now?()
+    }
+}
+
 /// A box that answers the device setup as a test says.
 @MainActor
 final class ScriptedSetupBox: DeviceSetupBox {
@@ -287,6 +298,42 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["capabilities"]?["modbus"]?["unit_id"]?.number == 1.0)
         #expect(driver?["battery_telemetry_only"]?.bool == true)
         #expect(driver?["config"] == nil)
+    }
+
+    /// By hand is there at once: an owner who knows the device does not wait
+    /// for the look. The look is left, the box gives its list, and Back
+    /// from the list looks again, to the look's own end.
+    @Test func byHandIsThereWhileTheBoxLooks() async {
+        let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(true)])
+        box.catalog = Self.catalog
+        let once = Once()
+        let setup = DeviceSetupModel(box: box, tick: { await once.run() })
+        // The owner taps it at the look's first tick.
+        once.act = { await setup.beginManual() }
+        await setup.start()
+        #expect(setup.phase == .choosing)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        #expect(box.asked == ["POST /api/discovery", "GET /api/drivers/catalog"])
+
+        await setup.start()
+        #expect(setup.phase == .offering)
+        #expect(setup.lookEnded && !setup.backLooksAgain)
+    }
+
+    /// A look that failed still has the list by hand, and Back from it
+    /// tries the look again.
+    @Test func aLookThatFailedStillHasTheListByHand() async {
+        let box = ScriptedSetupBox(looks: [JSON.object([("state", .string("failed"))])])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .failed)
+        await setup.beginManual()
+        #expect(setup.phase == .choosing && setup.message == nil)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
     }
 
     /// A new box restarts once right after it is paired. An owner whose

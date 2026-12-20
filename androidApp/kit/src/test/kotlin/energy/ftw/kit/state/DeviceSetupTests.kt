@@ -392,6 +392,47 @@ class DeviceSetupTests {
      * in en_GB and sv_SE): these are its answers.
      */
     /**
+     * By hand is there at once: an owner who knows the device does not wait
+     * for the look. The look is left, the box gives its list, and Back from
+     * the list looks again, to the look's own end.
+     */
+    @Test
+    fun byHandIsThereWhileTheBoxLooks() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(found), tests = listOf(tried(true)))
+        box.catalog = catalog()
+        // The owner taps it at the look's first tick.
+        var tap: (suspend () -> Unit)? = null
+        val setup = DeviceSetupModel(box, this, tick = { tap?.also { tap = null }?.invoke() })
+        tap = { setup.beginManual() }
+        setup.start()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        assertEquals(listOf("POST /api/discovery", "GET /api/drivers/catalog"), box.asked)
+
+        setup.start()
+        assertEquals(Phase.OFFERING, setup.phase)
+        assertTrue(setup.lookEnded)
+        assertFalse(setup.backLooksAgain)
+    }
+
+    /** A look that failed still has the list by hand, and Back from it tries the look again. */
+    @Test
+    fun aLookThatFailedStillHasTheListByHand() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(obj("state" to JsonPrimitive("failed"))))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.FAILED, setup.phase)
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertNull(setup.message)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+    }
+
+    /**
      * A new box restarts once right after it is paired. An owner whose
      * look found nothing and who then opens the list waits for it, and
      * gets it: the box is asked again until it answers. One that stays
