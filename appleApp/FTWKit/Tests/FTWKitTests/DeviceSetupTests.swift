@@ -11,6 +11,8 @@ final class ScriptedSetupBox: DeviceSetupBox {
     var catalog: JSON?
     /// The first starts that find no box yet.
     var startFailures = 0
+    /// The first asks for the catalog that find no box yet.
+    var catalogFailures = 0
     var addError: (any Error)?
     private var calls: [(APIMethod, String, JSON?)] = []
 
@@ -41,6 +43,10 @@ final class ScriptedSetupBox: DeviceSetupBox {
                 if let addError { throw addError }
                 return .object([("status", .string("ok"))])
             case "/api/drivers/catalog":
+                if catalogFailures > 0 {
+                    catalogFailures -= 1
+                    throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil)
+                }
                 return catalog
             default:
                 return nil
@@ -269,11 +275,10 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(setup.message?.contains("6607") == true)
         await setup.add()
         #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
-        // Added, it is known: nothing is left that FTW does not know, the
-        // next device's form starts empty, and the end still offers one.
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
         #expect(setup.unrecognised == 0)
         #expect(setup.address.isEmpty)
-        #expect(setup.offersByHand)
         let driver = box.adds.first?["driver"]
         #expect(driver?["name"]?.string == "huawei")
         #expect(driver?["lua"]?.string == "drivers/huawei.lua")
@@ -282,6 +287,38 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["capabilities"]?["modbus"]?["unit_id"]?.number == 1.0)
         #expect(driver?["battery_telemetry_only"]?.bool == true)
         #expect(driver?["config"] == nil)
+    }
+
+    /// A new box restarts once right after it is paired. An owner whose
+    /// look found nothing and who then opens the list waits for it, and
+    /// gets it: the box is asked again until it answers. One that stays
+    /// away is said so.
+    @Test func aBoxOnItsWayBackIsAskedAgainForItsList() async {
+        let nothing = JSON.object([("state", .string("done")), ("site_meter", .bool(false)), ("devices", .array([]))])
+        let box = ScriptedSetupBox(looks: [nothing])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .done && setup.nothingKnown)
+        box.catalogFailures = 3
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(box.asked.filter { $0 == "GET /api/drivers/catalog" }.count == 4)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.message == nil)
+        #expect(!setup.catalogLoading)
+
+        let away = ScriptedSetupBox(looks: [nothing])
+        away.catalog = Self.catalog
+        let waiting = DeviceSetupModel(box: away, tick: {})
+        await waiting.start()
+        away.catalogFailures = DeviceSetupModel.startTries + 1
+        await waiting.beginManual()
+        #expect(waiting.catalog.isEmpty)
+        #expect(waiting.message == "That didn't work. Try again.")
+        // Asked again, it is there.
+        await waiting.beginManual()
+        #expect(!waiting.catalog.isEmpty)
     }
 
     @Test func theBoxPageIsAHomeAddressWithItsPort() {

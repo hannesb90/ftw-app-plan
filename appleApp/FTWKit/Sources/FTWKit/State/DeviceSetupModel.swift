@@ -141,9 +141,6 @@ public final class DeviceSetupModel {
     /// How many of those there are.
     public var unrecognised: Int { unknown.count }
 
-    /// The end offers one more device by hand: something answered that FTW
-    /// does not know, or the owner has just added one that way.
-    public var offersByHand: Bool { unrecognised > 0 || offers.contains(where: \.byHand) }
     /// Modbus drivers the box can add by hand.
     public private(set) var catalog: [DriverChoice] = []
     /// The catalog is on its way.
@@ -407,7 +404,10 @@ public final class DeviceSetupModel {
 
     // MARK: adding a device the scan did not know
 
-    /// Asks the box for its catalog and opens the form. Huawei and Solis come first.
+    /// Asks the box for its catalog and opens the form. Huawei and Solis come
+    /// first. A new box restarts once right after it is paired, to take the
+    /// home's time zone: a box that does not answer yet is asked again for a
+    /// while, as a look asks it.
     public func beginManual() async {
         guard phase == .done || phase == .choosing else { return }
         phase = .choosing
@@ -417,10 +417,19 @@ public final class DeviceSetupModel {
         guard catalog.isEmpty, !catalogLoading else { return }
         catalogLoading = true
         defer { catalogLoading = false }
-        do {
-            catalog = Self.readCatalog(try await box.call(.get, "/api/drivers/catalog", body: nil))
-        } catch {
-            message = Self.words(error)
+        var tries = 0
+        while true {
+            do {
+                catalog = Self.readCatalog(try await box.call(.get, "/api/drivers/catalog", body: nil))
+                return
+            } catch let e as BoxAPIError where Self.passing(e) && tries < Self.startTries {
+                tries += 1
+                await tick()
+                guard !Task.isCancelled, phase == .choosing, chosen == nil else { return }
+            } catch {
+                message = Self.words(error)
+                return
+            }
         }
     }
 

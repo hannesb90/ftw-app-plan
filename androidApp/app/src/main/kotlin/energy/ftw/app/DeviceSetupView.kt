@@ -120,8 +120,9 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
 /**
- * The last step of a new box's first minute: the box looks for devices on
- * the home's network and the owner adds them one at a time, Add, Add, Done.
+ * A home's devices, opened from the home once it is paired: the box looks
+ * for devices on the home's network and the owner adds them one at a time,
+ * Add, Add, Done; or the owner names one by hand.
  * One device at a time, one prominent action at the foot, the same quiet
  * look as pairing.
  *
@@ -137,6 +138,8 @@ import java.util.Locale
 @Composable
 internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
+    // By hand, the owner names the device: the catalog opens with no look
+    // before it.
     LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
     // A rotation can cancel the catalog load. The list is still open, so ask again.
     LaunchedEffect(model.phase, model.catalog.isEmpty(), model.catalogLoading, model.message, model.chosen) {
@@ -587,6 +590,7 @@ internal fun Problem(text: String, modifier: Modifier = Modifier) {
 @Composable
 private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
+        // By hand, the catalog is on its way and Back stands under it.
         Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
@@ -608,7 +612,9 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
             SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
         } else {
             SetupProminent(L("Go to my home"), "devices.done", action = onDone)
-            if (model.offersByHand) SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            // This page is the one way to add a device, so by hand is
+            // always inside it: a device the look cannot see is named here.
+            SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
         }
         Phase.CHOOSING -> {
             if (model.chosen != null) {
@@ -617,6 +623,7 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
                     if (model.confirmManual()) run { model.add() }
                 }
             }
+            // An owner who began by hand, and picked nothing, leaves.
             SetupQuiet(L("Back"), "devices.back") { model.back() }
         }
         Phase.FAILED -> {

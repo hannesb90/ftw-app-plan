@@ -347,7 +347,7 @@ public class PairModel(
                 justPaired = true
                 pairedMoment()
             }
-            app.paired(site.siteId, newBox)
+            app.paired(site.siteId)
         } catch (e: CancellationException) {
             // Swift's cancelled task lands in its last catch; a coroutine
             // that is cancelled has no screen left to tell.

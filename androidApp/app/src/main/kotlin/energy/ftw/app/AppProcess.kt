@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import energy.ftw.kit.state.DeviceSetupModel
 import energy.ftw.kit.state.HomeModels
+import energy.ftw.kit.state.HomeStartModel
 import kotlinx.coroutines.delay
 import energy.ftw.app.platform.BluetoothRadio
 import energy.ftw.app.platform.PreferencesDefaults
@@ -100,7 +101,7 @@ internal object AppProcess {
         firstSetup = null
     }
 
-    /** The devices step of a home just paired, kept across a rotation with what it found and added. */
+    /** A home's devices while their page is open, kept across a rotation with what it found and added. */
     private var devices: Pair<HomeModels, DeviceSetupModel>? = null
 
     /** Where the phone is, by its clock: its language may be another country's. */
@@ -117,6 +118,12 @@ internal object AppProcess {
     fun deviceSetupEnded() {
         devices = null
     }
+
+    /** What is left of a home's setup, kept with the home it is about. */
+    private var start: Pair<HomeModels, HomeStartModel>? = null
+
+    fun homeStart(home: HomeModels): HomeStartModel =
+        start?.takeIf { it.first === home }?.second ?: HomeStartModel(home.site, country).also { start = home to it }
 
     /**
      * A debug build's device setup alone, on a pretend box, for a launch

@@ -88,14 +88,21 @@ public class PlanSetupModel(
 
     /**
      * Asks the box whether there is a plan to turn on. A box that cannot
-     * say has none to offer, and the setup ends as it did before.
+     * say has none to offer at first, and the setup ends as it did before.
+     * Asked again, the newest answer counts: a plan turned on elsewhere is
+     * no longer offered. A box that does not answer leaves the offer as it
+     * was.
      */
     public suspend fun load() {
-        val now = ask("/api/setup/plan")
-        val state = now?.get("state")?.string
-        val found = now?.get("devices")?.array ?: emptyList()
-        if ((state != "off" && state != "failed") || now["site_meter"]?.bool != true || found.isEmpty()) return
-        val areas = (ask("/api/prices/zones")?.get("zones")?.array ?: return).map {
+        val now = ask("/api/setup/plan") ?: return
+        val state = now["state"]?.string
+        val found = now["devices"]?.array ?: emptyList()
+        if (!((state == "off" || state == "failed") && now["site_meter"]?.bool == true && found.isNotEmpty())) {
+            offered = false
+            return
+        }
+        val zones = ask("/api/prices/zones")?.get("zones")?.array ?: return
+        val areas = zones.map {
             val name = it["name"]?.string ?: ""
             Area(it["code"]?.string ?: "", it["country"]?.string ?: "", name.substringAfter(" — ", ""))
         }

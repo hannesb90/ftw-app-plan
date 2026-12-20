@@ -190,11 +190,6 @@ public class DeviceSetupModel(
     /** How many of those there are. */
     public val unrecognised: Int get() = unknown.size
 
-    /**
-     * The end offers one more device by hand: something answered that FTW
-     * does not know, or the owner has just added one that way.
-     */
-    public val offersByHand: Boolean get() = unrecognised > 0 || offers.any { it.byHand }
 
     /** Modbus drivers the box can add by hand. */
     public var catalog: List<DriverChoice> by mutableStateOf(emptyList())
@@ -444,24 +439,44 @@ public class DeviceSetupModel(
         goOn(offer, Outcome.Skipped)
     }
 
-    /** Asks the box for its catalog and opens the form. Huawei and Solis come first. */
+    /**
+     * Asks the box for its catalog and opens the form. Huawei and Solis come
+     * first. It is also where an owner who knows the device begins, with no
+     * look before it.
+     */
     public suspend fun beginManual() {
         if (phase != Phase.DONE && phase != Phase.CHOOSING) return
         phase = Phase.CHOOSING
         message = null
         chosen = null
         if (address.isEmpty()) unknown.firstOrNull()?.let { use(it) }
-        if (catalog.isNotEmpty() || catalogLoading || catalogAsked) return
+        if (catalog.isNotEmpty() || catalogLoading) return
         catalogLoading = true
         try {
-            catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
-            catalogAsked = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            leaveIfCancelled()
-            catalogAsked = true
-            message = words(e)
+            // A new box restarts once right after it is paired, to take the
+            // home's time zone: a box that does not answer yet is asked
+            // again for a while, as a look asks it.
+            var tries = 0
+            while (true) {
+                try {
+                    catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
+                    catalogAsked = true
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    leaveIfCancelled()
+                    if (e !is BoxApiError || !passing(e) || tries >= START_TRIES) {
+                        catalogAsked = true
+                        message = words(e)
+                        return
+                    }
+                    tries += 1
+                    tick()
+                    leaveIfCancelled()
+                    if (phase != Phase.CHOOSING || chosen != null) return
+                }
+            }
         } finally {
             catalogLoading = false
         }
@@ -877,7 +892,7 @@ public class DeviceSetupModel(
 }
 
 /** Waits [ms] on this clock, and ends at once when its caller is cancelled. */
-private suspend fun Scheduler.pause(ms: Double): Unit = suspendCancellableCoroutine { cont ->
+internal suspend fun Scheduler.pause(ms: Double): Unit = suspendCancellableCoroutine { cont ->
     val timer = after(ms) { cont.resume(Unit) }
     cont.invokeOnCancellation { timer.cancel() }
 }

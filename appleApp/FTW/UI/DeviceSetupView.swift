@@ -1,10 +1,11 @@
 import FTWKit
 import SwiftUI
 
-/// The last step of a new box's first minute: the box looks for devices on
-/// the home's network and the owner adds them one at a time, Add, Add, Done.
-/// One device at a time, one prominent action at the foot, the same quiet
-/// look as pairing.
+/// A home's devices, opened from the home once it is paired: the box looks
+/// for devices on the home's network and the owner adds them one at a time,
+/// Add, Add, Done. A device the look did not know is named by hand, inside
+/// the same page. One device at a time, one prominent action at the foot,
+/// the same quiet look as pairing.
 struct DeviceSetupView: View {
     @State private var model: DeviceSetupModel
     /// The owner is done here, for now.
@@ -412,11 +413,12 @@ struct DeviceSetupView: View {
             } else {
                 SetupButton(L("Go to my home")) { done() }
                     .accessibilityIdentifier("devices.done")
-                if model.offersByHand {
-                    Button(L("Add a device")) { Task { await model.beginManual() } }
-                        .buttonStyle(.quiet)
-                        .accessibilityIdentifier("devices.addByHand")
-                }
+                // This page is the one way to add a device, so by hand is
+                // always inside it: a device the look cannot see is named
+                // here.
+                Button(L("Add a device")) { Task { await model.beginManual() } }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("devices.addByHand")
             }
         case .choosing:
             if model.chosen != nil {

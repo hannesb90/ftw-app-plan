@@ -34,6 +34,9 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
 
     /** The first starts that find no box yet. */
     var startFailures = 0
+
+    /** The first asks for the catalog that find no box yet. */
+    var catalogFailures = 0
     var addError: Exception? = null
 
     /** Android's own: when set, a try waits here, as a device takes its time to answer. */
@@ -63,7 +66,13 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
                 addError?.let { throw it }
                 obj("status" to JsonPrimitive("ok"))
             }
-            path == "/api/drivers/catalog" -> catalog
+            path == "/api/drivers/catalog" -> {
+                if (catalogFailures > 0) {
+                    catalogFailures -= 1
+                    throw BoxApiError("E_NO_ANSWER", "", null)
+                }
+                catalog
+            }
             else -> null
         }
     }
@@ -313,11 +322,10 @@ class DeviceSetupTests {
         assertTrue(setup.message!!.contains("6607"))
         setup.add()
         assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
-        // Added, it is known: nothing is left that FTW does not know, the
-        // next device's form starts empty, and the end still offers one.
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
         assertEquals(0, setup.unrecognised)
         assertEquals("", setup.address)
-        assertTrue(setup.offersByHand)
         val driver = box.adds.first()["driver"]
         assertEquals("huawei", driver?.get("name")?.string)
         assertEquals("drivers/huawei.lua", driver?.get("lua")?.string)
@@ -383,6 +391,42 @@ class DeviceSetupTests {
      * iPhone's number format writes it (`.number.precision(.fractionLength)`
      * in en_GB and sv_SE): these are its answers.
      */
+    /**
+     * A new box restarts once right after it is paired. An owner whose
+     * look found nothing and who then opens the list waits for it, and
+     * gets it: the box is asked again until it answers. One that stays
+     * away is said so.
+     */
+    @Test
+    fun aBoxOnItsWayBackIsAskedAgainForItsList() = runTest {
+        val nothing = obj("state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(false), "devices" to JsonArray(emptyList()))
+        val box = ScriptedSetupBox(looks = listOf(nothing))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.DONE, setup.phase)
+        assertTrue(setup.nothingKnown)
+        box.catalogFailures = 3
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(4, box.asked.count { it == "GET /api/drivers/catalog" })
+        assertTrue(setup.catalog.isNotEmpty())
+        assertNull(setup.message)
+        assertFalse(setup.catalogLoading)
+
+        val away = ScriptedSetupBox(looks = listOf(nothing))
+        away.catalog = catalog()
+        val waiting = DeviceSetupModel(away, this, tick = {})
+        waiting.start()
+        away.catalogFailures = DeviceSetupModel.START_TRIES + 1
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isEmpty())
+        assertEquals("That didn't work. Try again.", waiting.message)
+        // Asked again, it is there.
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isNotEmpty())
+    }
+
     @Test
     fun aReadingIsWrittenAsTheIPhoneWritesIt() {
         fun read(type: String, watts: Double) = DeviceSetupModel.reading(tried(true, type = type, watts = watts))

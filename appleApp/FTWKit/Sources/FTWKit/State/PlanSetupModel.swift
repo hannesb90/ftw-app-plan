@@ -78,13 +78,19 @@ public final class PlanSetupModel {
     }
 
     /// Asks the box whether there is a plan to turn on. A box that cannot
-    /// say has none to offer, and the setup ends as it did before.
+    /// say has none to offer at first, and the setup ends as it did before.
+    /// Asked again, the newest answer counts: a plan turned on elsewhere is
+    /// no longer offered. A box that does not answer leaves the offer as it
+    /// was.
     func load() async {
-        guard let now = try? await box.call(.get, "/api/setup/plan", body: nil),
-              ["off", "failed"].contains(now["state"]?.string), now["site_meter"]?.bool == true,
-              let found = now["devices"]?.array, !found.isEmpty,
-              let zones = try? await box.call(.get, "/api/prices/zones", body: nil)
-        else { return }
+        guard let now = try? await box.call(.get, "/api/setup/plan", body: nil) else { return }
+        guard ["off", "failed"].contains(now["state"]?.string), now["site_meter"]?.bool == true,
+              let found = now["devices"]?.array, !found.isEmpty
+        else {
+            offered = false
+            return
+        }
+        guard let zones = try? await box.call(.get, "/api/prices/zones", body: nil) else { return }
         let all = (zones["zones"]?.array ?? []).map { zone in
             let name = (zone["name"]?.string ?? "").components(separatedBy: " — ")
             return Area(code: zone["code"]?.string ?? "", country: zone["country"]?.string ?? "", place: name.count > 1 ? name[1] : "")

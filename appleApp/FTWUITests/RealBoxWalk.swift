@@ -2,8 +2,9 @@ import XCTest
 
 /// The whole first setup on a real iPhone beside a real, new box, with nobody
 /// at the phone: Discover, iOS's own card for the box, the phone's Wi-Fi
-/// shared with it, the box paired through FTW Cloud, the devices on its
-/// network added, and the home's power flow with a reading in it. iOS's own
+/// shared with it, the box paired through FTW Cloud, the home that asks for
+/// its devices, the devices on its network added, and the home's power flow
+/// with a reading in it. iOS's own
 /// sheets are answered here as their owner would.
 ///
 /// Skipped unless `TEST_RUNNER_FTW_REAL_BOX=1`. The box must be new, beside
@@ -70,6 +71,8 @@ final class RealBoxWalk: XCTestCase {
         // iOS's card: the box is found, chosen and paired there.
         let share = app.descendants(matching: .any)["pair.shareWifi"].firstMatch
         let primary = app.descendants(matching: .any)["pair.primary"].firstMatch
+        // Paired, the home opens and asks for its devices.
+        let asks = app.buttons["start.add"]
         let devices = app.descendants(matching: .any)["devices.looking"].firstMatch
         let add = app.buttons["devices.add"]
         var tapped = Date()
@@ -86,7 +89,7 @@ final class RealBoxWalk: XCTestCase {
                 say("tap: Discover FTW box, again (the start screen was still there)")
             }
             // The card is gone once the app's own words are the network's, or later ones.
-            return devices.exists || add.exists || primary.exists || (share.exists && share.isHittable)
+            return asks.exists || devices.exists || add.exists || primary.exists || (share.exists && share.isHittable)
         }
         shoot("after-the-card")
         guard reached else { return fail("iOS's card never handed the box over", app) }
@@ -96,7 +99,7 @@ final class RealBoxWalk: XCTestCase {
         if share.exists {
             var tries = 0
             reached = until(240) {
-                if devices.exists || add.exists { return true }
+                if asks.exists || devices.exists || add.exists { return true }
                 answerSystem()
                 if share.exists, share.isHittable, tries < 3, !words(app).contains("Joining") {
                     if tries > 0 { say("the box did not get the network (\(trouble(app))); sharing again") }
@@ -106,7 +109,7 @@ final class RealBoxWalk: XCTestCase {
                     Thread.sleep(forTimeInterval: 2)
                     shoot("share-\(tries)")
                     // A try gets its time before the next.
-                    _ = until(75) { answerSystem(); return devices.exists || add.exists || primary.exists || !trouble(app).isEmpty }
+                    _ = until(75) { answerSystem(); return asks.exists || devices.exists || add.exists || primary.exists || !trouble(app).isEmpty }
                 }
                 if primary.exists, primary.isHittable { let words = primary.label; primary.tap(); say("tap: \(words)"); Thread.sleep(forTimeInterval: 1) }
                 return false
@@ -116,11 +119,20 @@ final class RealBoxWalk: XCTestCase {
             let words = primary.label
             primary.tap()
             say("tap: \(words)")
-            reached = until(120) { answerSystem(); return devices.exists || add.exists }
+            reached = until(120) { answerSystem(); return asks.exists || devices.exists || add.exists }
         }
         shoot("after-the-network")
         guard reached else { return fail("the box never got online and paired (\(trouble(app)))", app) }
         say("the box is online and paired through FTW Cloud")
+
+        // The home, with no device yet: it asks for them, and the box looks.
+        if asks.waitForExistence(timeout: 30) {
+            shoot("home-asks-for-devices")
+            asks.tap()
+            say("tap: Add a device")
+        } else if !devices.exists && !add.exists {
+            return fail("the home did not ask for its devices", app)
+        }
 
         // The devices on the box's network.
         let done = app.buttons["devices.done"]

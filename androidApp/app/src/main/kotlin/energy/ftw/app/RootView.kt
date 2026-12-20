@@ -105,15 +105,24 @@ internal fun RootView(app: AppModel, launch: Launch) {
             // A new home is a new set of tabs: no route, tab or model count
             // carries over from the last one.
             androidx.compose.runtime.key(home) {
-                if (app.settingUpDevices) {
-                    // A new box's first minute ends with its devices.
-                    DeviceSetupView(AppProcess.deviceSetup(home)) {
-                        app.doneSettingUpDevices()
-                        AppProcess.deviceSetupEnded()
+                // A part of the home's setup stands over the home while it
+                // is open, and the back gesture closes it. The home under
+                // it asks its box again what is left when it comes back, and
+                // comes back as it was left: the same tab, at the same page.
+                val setup = app.setup
+                val kept = rememberSaveableStateHolder()
+                val start = remember { launch.takeStart() }
+                val close = {
+                    app.doneSettingUp()
+                    AppProcess.deviceSetupEnded()
+                }
+                BackHandler(enabled = setup != null, onBack = close)
+                when (setup) {
+                    AppModel.HomeSetup.DEVICES -> DeviceSetupView(AppProcess.deviceSetup(home), onDone = close)
+                    AppModel.HomeSetup.PLAN -> PlanSetupView(AppProcess.homeStart(home).plan, close)
+                    null -> kept.SaveableStateProvider("home") {
+                        HomeView(app, home, start, launch::takeOpenVersion)
                     }
-                } else {
-                    val start = remember { launch.takeStart() }
-                    HomeView(app, home, start, launch::takeOpenVersion)
                 }
             }
         }

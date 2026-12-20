@@ -637,6 +637,9 @@ public object NodeWords {
         "The box looked on your home network and did not recognise an inverter, a meter or a charger." to "Boxen sökte i hemmets nätverk och kände inte igen en växelriktare, en mätare eller en laddare.",
         "On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code." to "På hemmets Wi-Fi frågar sidan efter koden som står på boxen, tio bokstäver och siffror. En passkey sätter inget huslösenord, så använd den koden.",
         "Add a device" to "Lägg till en enhet",
+        "Add your devices" to "Lägg till dina enheter",
+        "FTW shows your home once it reads your inverter, battery, meter or charger." to
+            "FTW visar ditt hem när den läser din växelriktare, ditt batteri, din elmätare eller din laddbox.",
         "Look again" to "Leta igen",
         "Open the box's page" to "Öppna boxens sida",
         "Which device is it?" to "Vilken enhet är det?",
@@ -708,7 +711,6 @@ public object NodeWords {
         "The box could not read your meter, so it only measures for now. Try again." to
             "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
         "Your box took too long. Try again." to "Boxen tog för lång tid på sig. Försök igen.",
-        "Look for devices" to "Leta efter enheter",
         // The months, as History names them
         "January" to "januari",
         "February" to "februari",
