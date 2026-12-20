@@ -116,7 +116,7 @@ struct HomeTabView: View {
                     }
                 }
             }
-            Button { app.recovering = true } label: {
+            Button { app.pairingAnother = true } label: {
                 Label(L("Pair a home"), systemImage: "qrcode.viewfinder")
                     .foregroundStyle(Theme.ink)
             }

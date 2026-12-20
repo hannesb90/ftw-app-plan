@@ -276,6 +276,29 @@ final class PairingTests: XCTestCase {
         }
     }
 
+    /// Pair a home, in Settings, opens the same start over the home that is
+    /// open, here the demo, with Back to it and no second demo on offer.
+    @MainActor
+    func testPairAHomeInSettingsOpensTheStart() {
+        let app = launch(nearby: "found", appearance: "Dark", text: "UICTContentSizeCategoryL", more: ["-FTWStartOver", "YES"])
+        let demo = app.buttons["pair.demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 10))
+        demo.tap()
+        let settings = app.buttons["Inställningar"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        settings.tap()
+        let pair = app.buttons["Parkoppla ett hem"]
+        for _ in 0..<5 where !pair.isHittable { app.swipeUp() }
+        pair.tap()
+        XCTAssertTrue(app.buttons["pair.discover"].waitForExistence(timeout: 10), "no Discover behind Pair a home")
+        XCTAssertTrue(app.buttons["pair.scan"].isHittable, "no way in by QR behind Pair a home")
+        XCTAssertFalse(demo.exists)
+        keep(app, "way-8-pair-a-home")
+        app.buttons["pair.back"].tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "Back does not lead to the home")
+        XCTAssertFalse(app.buttons["pair.discover"].exists)
+    }
+
     /// Broken on purpose: the app's own start, with what was wrong.
     @MainActor
     func testALinkThatIsNoPairingCodeSaysSo() {

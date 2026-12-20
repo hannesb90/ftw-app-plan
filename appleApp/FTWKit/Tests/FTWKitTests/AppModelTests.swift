@@ -857,6 +857,45 @@ import FTWDemo
         #expect(app.recovering)
     }
 
+    /// Pair a home, from Settings: the same start as a phone with no home
+    /// has, where Discover looks, and Back leads to the home that is open. A
+    /// link to that very home is asked about there, not let go.
+    @Test func pairingOneMoreHomeHasTheSameStartAndAWayBack() async throws {
+        let world = World()
+        let app = world.app()
+        let url = world.pairingURL
+        let first = PairModel(app: app)
+        let task = Task { await first.pair(url) }
+        await world.run(500)
+        await task.value
+        #expect(!app.needsPairing)
+
+        app.pairingAnother = true
+        #expect(app.needsPairing)
+        let radio = ScriptedRadio()
+        let pair = PairModel(app: app, nearby: NearbyFinder(radio: radio))
+        #expect(pair.noBoxYet)
+        #expect(pair.chapter == .start)
+        #expect(pair.back == .home)
+        pair.lookNearby()
+        #expect(pair.chapter == .looking)
+        pair.lookEnded()
+        pair.scan()
+        #expect(pair.back == .start)
+        pair.goBack()
+        #expect(pair.back == .home)
+        pair.goBack()
+        #expect(!app.pairingAnother)
+        #expect(!app.needsPairing)
+        #expect(app.home != nil)
+
+        app.offer(url)
+        #expect(app.offeredLink == nil, "a leftover link over a home that works")
+        app.pairingAnother = true
+        app.offer(url)
+        #expect(app.offeredLink == url)
+    }
+
     /// The start's second way in: the camera, from there the typed code, and
     /// Back the same way out. Nothing typed for one try is held for the next.
     @Test func theCameraAndTheCodeLeadBackToTheStart() async throws {

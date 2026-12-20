@@ -499,13 +499,16 @@ struct PairView: View {
                 .accessibilityIdentifier("pair.scan")
             }
             .padding(.bottom, 6)
-            Button(L("Try the live demo")) { model.tryDemo() }
-                .font(.subheadline)
-                .foregroundStyle(Theme.ink2)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("pair.demo")
+            // Over an open home, or the demo itself, Back is the way out.
+            if !app.pairingAnother {
+                Button(L("Try the live demo")) { model.tryDemo() }
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink2)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("pair.demo")
+            }
             AboutLink(app: app)
         }
     }
