@@ -23,8 +23,10 @@ final class PairByCodeE2E: XCTestCase {
     /// link opens the home, the home asks for its devices, and nothing
     /// looks until the owner says so. Then the box looks, the device is
     /// added, its plan turned on, and the home is live and asks no more.
+    /// Settings then has both ways to a device, and no row for the plan.
     /// `TEST_RUNNER_FTW_E2E_NO_DEVICES=1` beside such a box, with a device
-    /// on its network for it to find.
+    /// on its network for it to find. With `TEST_RUNNER_FTW_E2E_PLAN=later`
+    /// the plan is left for later, and turned on from its row in Settings.
     @MainActor
     func testAHomeWithoutDevicesAsksForThemAndGoesLive() throws {
         let link = try given("FTW_E2E_LINK")
@@ -65,22 +67,59 @@ final class PairByCodeE2E: XCTestCase {
         }
         XCTAssertFalse(again.exists, "the look failed")
         XCTAssertGreaterThan(added, 0, "no device was found")
+        let later = ProcessInfo.processInfo.environment["FTW_E2E_PLAN"] == "later"
+        let planRow = app.buttons["settings.plan"], settings = app.buttons["Inställningar"]
         if turnOn.waitForExistence(timeout: 10) {
-            for (row, answer) in [("plan.area", "SE3 · Stockholm"), ("plan.fuse", "20 A, 3 faser")] {
-                app.buttons[row].tap()
-                XCTAssertTrue(app.buttons[answer].waitForExistence(timeout: 5), "\(answer) is not offered")
-                app.buttons[answer].tap()
+            if later {
+                app.buttons["plan.later"].tap()
+                XCTAssertTrue(turnOn.waitForNonExistence(timeout: 10), "Later did not leave the plan's step")
+            } else {
+                answerThePlan(app)
             }
-            app.textFields["plan.size"].tap()
-            app.textFields["plan.size"].typeText("9.6")
-            keep(app, "e2e-plan")
-            turnOn.tap()
-            XCTAssertTrue(turnOn.waitForNonExistence(timeout: 200), "the plan did not turn on")
         } else {
+            XCTAssertFalse(later, "the box offered no plan to leave for later")
             done.tap()
         }
-        home(app, "devices-live", wait: 120)
-        XCTAssertFalse(asks.exists, "the home still asks for devices")
+        home(app, later ? "devices-live-no-plan" : "devices-live", wait: 120)
+
+        // Settings: both ways to a device at any time, and the plan's row
+        // only while a plan waits to be turned on.
+        settings.tap()
+        XCTAssertTrue(app.buttons["settings.devices"].waitForExistence(timeout: 10), "Settings has no Look for devices")
+        XCTAssertTrue(app.buttons["settings.deviceByHand"].exists, "Settings has no Add a device by hand")
+        if later {
+            XCTAssertTrue(planRow.waitForExistence(timeout: 30), "Settings does not offer the plan left for later")
+            keep(app, "e2e-settings-plan-waits")
+            planRow.tap()
+            XCTAssertTrue(turnOn.waitForExistence(timeout: 10), "the plan's row did not open the plan")
+            answerThePlan(app)
+        }
+        XCTAssertTrue(planRow.waitForNonExistence(timeout: 90), "Settings still offers a plan that is on")
+        keep(app, "e2e-settings")
+        app.buttons["settings.deviceByHand"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 60), "no list of devices from Settings")
+        XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists)
+        app.buttons["devices.back"].tap()
+        XCTAssertTrue(app.buttons["settings.devices"].waitForExistence(timeout: 10), "Back from the list did not return to Settings")
+        app.buttons["Hem"].tap()
+        home(app, later ? "plan-on-from-settings" : "home-again", wait: 120)
+    }
+
+    /// The plan's three answers, and Turn on the plan. The box restarts
+    /// with the plan on; the step leaves when it is back.
+    @MainActor
+    private func answerThePlan(_ app: XCUIApplication) {
+        for (row, answer) in [("plan.area", "SE3 · Stockholm"), ("plan.fuse", "20 A, 3 faser")] {
+            app.buttons[row].tap()
+            XCTAssertTrue(app.buttons[answer].waitForExistence(timeout: 5), "\(answer) is not offered")
+            app.buttons[answer].tap()
+        }
+        app.textFields["plan.size"].tap()
+        app.textFields["plan.size"].typeText("9.6")
+        keep(app, "e2e-plan")
+        let turnOn = app.buttons["plan.turnOn"]
+        turnOn.tap()
+        XCTAssertTrue(turnOn.waitForNonExistence(timeout: 200), "the plan did not turn on")
     }
 
     @MainActor
@@ -167,6 +206,8 @@ final class PairByCodeE2E: XCTestCase {
         let seen = XCTWaiter.wait(for: [expectation(for: live, evaluatedWith: grid)], timeout: wait)
         keep(app, "e2e-\(name)")
         XCTAssertEqual(seen, .completed, "the box did not let the phone in: \(grid.exists ? "\(grid.value ?? "")" : "no grid")")
+        // A home that reads its devices asks for none.
+        XCTAssertFalse(app.buttons["start.look"].exists, "a home with devices asks for them")
     }
 
     @MainActor

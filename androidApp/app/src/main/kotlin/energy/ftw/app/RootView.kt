@@ -107,8 +107,11 @@ internal fun RootView(app: AppModel, launch: Launch) {
             androidx.compose.runtime.key(home) {
                 // A part of the home's setup stands over the home while it
                 // is open, and the back gesture closes it. The home under
-                // it asks its box again what is left when it comes back.
+                // it asks its box again what is left when it comes back, and
+                // comes back as it was left: the same tab, at the same page.
                 val setup = app.setup
+                val kept = rememberSaveableStateHolder()
+                val start = remember { launch.takeStart() }
                 val close = {
                     app.doneSettingUp()
                     AppProcess.deviceSetupEnded()
@@ -118,8 +121,7 @@ internal fun RootView(app: AppModel, launch: Launch) {
                     AppModel.HomeSetup.DEVICES, AppModel.HomeSetup.DEVICE_BY_HAND ->
                         DeviceSetupView(AppProcess.deviceSetup(home), byHand = setup == AppModel.HomeSetup.DEVICE_BY_HAND, onDone = close)
                     AppModel.HomeSetup.PLAN -> PlanSetupView(AppProcess.homeStart(home).plan, close)
-                    null -> {
-                        val start = remember { launch.takeStart() }
+                    null -> kept.SaveableStateProvider("home") {
                         HomeView(app, home, start, launch::takeOpenVersion)
                     }
                 }

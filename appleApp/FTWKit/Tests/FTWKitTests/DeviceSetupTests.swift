@@ -11,6 +11,8 @@ final class ScriptedSetupBox: DeviceSetupBox {
     var catalog: JSON?
     /// The first starts that find no box yet.
     var startFailures = 0
+    /// The first asks for the catalog that find no box yet.
+    var catalogFailures = 0
     var addError: (any Error)?
     private var calls: [(APIMethod, String, JSON?)] = []
 
@@ -41,6 +43,10 @@ final class ScriptedSetupBox: DeviceSetupBox {
                 if let addError { throw addError }
                 return .object([("status", .string("ok"))])
             case "/api/drivers/catalog":
+                if catalogFailures > 0 {
+                    catalogFailures -= 1
+                    throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil)
+                }
                 return catalog
             default:
                 return nil
@@ -282,6 +288,33 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["capabilities"]?["modbus"]?["unit_id"]?.number == 1.0)
         #expect(driver?["battery_telemetry_only"]?.bool == true)
         #expect(driver?["config"] == nil)
+    }
+
+    /// A new box restarts once right after it is paired. An owner who goes
+    /// straight to the list then waits for it, and gets it: the box is
+    /// asked again until it answers. One that stays away is said so.
+    @Test func aBoxOnItsWayBackIsAskedAgainForItsList() async {
+        let box = ScriptedSetupBox(looks: [])
+        box.catalog = Self.catalog
+        box.catalogFailures = 3
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(box.asked == Array(repeating: "GET /api/drivers/catalog", count: 4))
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.message == nil)
+        #expect(!setup.catalogLoading)
+
+        let away = ScriptedSetupBox(looks: [])
+        away.catalog = Self.catalog
+        away.catalogFailures = DeviceSetupModel.startTries + 1
+        let waiting = DeviceSetupModel(box: away, tick: {})
+        await waiting.beginManual()
+        #expect(waiting.catalog.isEmpty)
+        #expect(waiting.message == "That didn't work. Try again.")
+        // Asked again, it is there.
+        await waiting.beginManual()
+        #expect(!waiting.catalog.isEmpty)
     }
 
     /// From the home, an owner who knows the device names it straight away:

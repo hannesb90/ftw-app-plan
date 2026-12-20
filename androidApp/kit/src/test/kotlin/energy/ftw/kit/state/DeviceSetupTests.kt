@@ -34,6 +34,9 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
 
     /** The first starts that find no box yet. */
     var startFailures = 0
+
+    /** The first asks for the catalog that find no box yet. */
+    var catalogFailures = 0
     var addError: Exception? = null
 
     /** Android's own: when set, a try waits here, as a device takes its time to answer. */
@@ -63,7 +66,13 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
                 addError?.let { throw it }
                 obj("status" to JsonPrimitive("ok"))
             }
-            path == "/api/drivers/catalog" -> catalog
+            path == "/api/drivers/catalog" -> {
+                if (catalogFailures > 0) {
+                    catalogFailures -= 1
+                    throw BoxApiError("E_NO_ANSWER", "", null)
+                }
+                catalog
+            }
             else -> null
         }
     }
@@ -383,6 +392,36 @@ class DeviceSetupTests {
      * iPhone's number format writes it (`.number.precision(.fractionLength)`
      * in en_GB and sv_SE): these are its answers.
      */
+    /**
+     * A new box restarts once right after it is paired. An owner who goes
+     * straight to the list then waits for it, and gets it: the box is
+     * asked again until it answers. One that stays away is said so.
+     */
+    @Test
+    fun aBoxOnItsWayBackIsAskedAgainForItsList() = runTest {
+        val box = ScriptedSetupBox(looks = emptyList())
+        box.catalog = catalog()
+        box.catalogFailures = 3
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(List(4) { "GET /api/drivers/catalog" }, box.asked)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertNull(setup.message)
+        assertFalse(setup.catalogLoading)
+
+        val away = ScriptedSetupBox(looks = emptyList())
+        away.catalog = catalog()
+        away.catalogFailures = DeviceSetupModel.START_TRIES + 1
+        val waiting = DeviceSetupModel(away, this, tick = {})
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isEmpty())
+        assertEquals("That didn't work. Try again.", waiting.message)
+        // Asked again, it is there.
+        waiting.beginManual()
+        assertTrue(waiting.catalog.isNotEmpty())
+    }
+
     /**
      * From the home, an owner who knows the device names it straight away:
      * the box is not asked to look, and Back from the list has nowhere to

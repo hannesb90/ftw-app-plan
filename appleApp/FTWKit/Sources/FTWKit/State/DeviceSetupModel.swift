@@ -417,7 +417,9 @@ public final class DeviceSetupModel {
 
     /// Asks the box for its catalog and opens the form. Huawei and Solis come
     /// first. It is also where an owner who knows the device begins, with
-    /// no look before it.
+    /// no look before it. A new box restarts once right after it is paired,
+    /// to take the home's time zone: a box that does not answer yet is
+    /// asked again for a while, as a look asks it.
     public func beginManual() async {
         guard phase == .starting || phase == .done || phase == .choosing else { return }
         phase = .choosing
@@ -427,10 +429,19 @@ public final class DeviceSetupModel {
         guard catalog.isEmpty, !catalogLoading else { return }
         catalogLoading = true
         defer { catalogLoading = false }
-        do {
-            catalog = Self.readCatalog(try await box.call(.get, "/api/drivers/catalog", body: nil))
-        } catch {
-            message = Self.words(error)
+        var tries = 0
+        while true {
+            do {
+                catalog = Self.readCatalog(try await box.call(.get, "/api/drivers/catalog", body: nil))
+                return
+            } catch let e as BoxAPIError where Self.passing(e) && tries < Self.startTries {
+                tries += 1
+                await tick()
+                guard !Task.isCancelled, phase == .choosing, chosen == nil else { return }
+            } catch {
+                message = Self.words(error)
+                return
+            }
         }
     }
 

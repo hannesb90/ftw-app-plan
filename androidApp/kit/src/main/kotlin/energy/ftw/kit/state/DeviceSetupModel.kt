@@ -466,17 +466,33 @@ public class DeviceSetupModel(
         message = null
         chosen = null
         if (address.isEmpty()) unknown.firstOrNull()?.let { use(it) }
-        if (catalog.isNotEmpty() || catalogLoading || catalogAsked) return
+        if (catalog.isNotEmpty() || catalogLoading) return
         catalogLoading = true
         try {
-            catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
-            catalogAsked = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            leaveIfCancelled()
-            catalogAsked = true
-            message = words(e)
+            // A new box restarts once right after it is paired, to take the
+            // home's time zone: a box that does not answer yet is asked
+            // again for a while, as a look asks it.
+            var tries = 0
+            while (true) {
+                try {
+                    catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
+                    catalogAsked = true
+                    return
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    leaveIfCancelled()
+                    if (e !is BoxApiError || !passing(e) || tries >= START_TRIES) {
+                        catalogAsked = true
+                        message = words(e)
+                        return
+                    }
+                    tries += 1
+                    tick()
+                    leaveIfCancelled()
+                    if (phase != Phase.CHOOSING || chosen != null) return
+                }
+            }
         } finally {
             catalogLoading = false
         }
