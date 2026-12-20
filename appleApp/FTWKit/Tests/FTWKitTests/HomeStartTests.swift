@@ -2,11 +2,13 @@ import Foundation
 import Testing
 @testable import FTWKit
 
-/// A box that says which devices it reads and whether a plan waits.
+/// A box that says which devices it reads, which it has known, and whether
+/// a plan waits. Nil is a box that does not answer.
 @MainActor
 private final class StartBox: DeviceSetupBox {
     var drivers: String?
-    var plan = #"{"state":"on","site_meter":true,"devices":[]}"#
+    var known: String? = #"{"devices":[]}"#
+    var plan: String? = #"{"state":"on","site_meter":true,"devices":[]}"#
     private(set) var asked: [String] = []
 
     init(drivers: String?) { self.drivers = drivers }
@@ -18,7 +20,12 @@ private final class StartBox: DeviceSetupBox {
         case "/api/drivers":
             guard let drivers else { throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil) }
             return try json(drivers)
-        case "/api/setup/plan": return try json(plan)
+        case "/api/devices":
+            guard let known else { throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil) }
+            return try json(known)
+        case "/api/setup/plan":
+            guard let plan else { throw BoxAPIError(code: "E_NO_ANSWER", help: "", status: nil) }
+            return try json(plan)
         case "/api/prices/zones": return try json(#"{"zones":[{"code":"SE3","country":"Sweden","name":"Sweden — Stockholm"}]}"#)
         default: return nil
         }
@@ -37,7 +44,7 @@ private final class StartBox: DeviceSetupBox {
         #expect(start.addsDevices)
         #expect(!start.turnsOnPlan)
         // No device, no plan to ask about.
-        #expect(box.asked == ["GET /api/drivers"])
+        #expect(box.asked == ["GET /api/drivers", "GET /api/devices"])
 
         box.drivers = #"{"solis":{"Status":0,"TickCount":12}}"#
         await start.load()
@@ -54,11 +61,38 @@ private final class StartBox: DeviceSetupBox {
         #expect(start.turnsOnPlan)
         #expect(start.plan.batteries.map(\.name) == ["Solis hybrid"])
 
+        // A box that does not answer for a moment leaves the offer as it was.
+        box.plan = nil
+        await start.load()
+        #expect(start.turnsOnPlan)
+
         // Turned on, from here or from the box's own page: no longer offered.
         box.plan = #"{"state":"on","site_meter":true,"devices":[{"driver":"solis","name":"Solis hybrid","capacity_wh":9600}]}"#
         await start.load()
         #expect(!start.turnsOnPlan)
         #expect(!start.plan.offered)
+    }
+
+    /// A driver that did not start is not among those the box reads, yet the
+    /// home has its device: the box remembers each one it has known, and
+    /// such a home is not asked for devices.
+    @Test func aDriverThatDidNotStartIsStillADevice() async {
+        let box = StartBox(drivers: "{}")
+        box.known = #"{"devices":[{"device_id":"a1","driver_name":"solis","make":"Ginlong Solis"}]}"#
+        let start = HomeStartModel(box: box, owner: { true }, tick: {})
+        await start.load()
+        #expect(!start.addsDevices)
+        #expect(start.devices == 1)
+        // The plan is asked about for devices the box reads, not for these.
+        #expect(box.asked == ["GET /api/drivers", "GET /api/devices"])
+        #expect(!start.turnsOnPlan)
+
+        // A box that reads none and cannot say what it has known says nothing.
+        let quiet = StartBox(drivers: "{}")
+        quiet.known = nil
+        let unknown = HomeStartModel(box: quiet, owner: { true }, tick: {})
+        await unknown.load()
+        #expect(unknown.devices == nil && !unknown.addsDevices)
     }
 
     /// A box that does not answer leaves what is known as it is, and one
@@ -87,12 +121,12 @@ private final class StartBox: DeviceSetupBox {
         let start = HomeStartModel(box: box, owner: { owner }, tick: {})
         await start.load()
         #expect(box.asked.isEmpty)
-        #expect(!start.addsDevices)
+        #expect(!start.addsDevices && !start.offersDevices)
         owner = true
         await start.load()
-        #expect(start.addsDevices)
+        #expect(start.addsDevices && start.offersDevices)
         owner = false
         await start.load()
-        #expect(!start.addsDevices)
+        #expect(!start.addsDevices && !start.offersDevices)
     }
 }

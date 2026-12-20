@@ -1513,8 +1513,8 @@ class ShellTests {
         assertEquals(asked, world.passkeys.assertions.size)
         // The home's setup opens over it, from the home or from Settings,
         // and closes again.
-        app.setUp(AppModel.HomeSetup.DEVICE_BY_HAND)
-        assertEquals(AppModel.HomeSetup.DEVICE_BY_HAND, app.setup)
+        app.setUp(AppModel.HomeSetup.DEVICES)
+        assertEquals(AppModel.HomeSetup.DEVICES, app.setup)
         app.doneSettingUp()
         assertNull(app.setup)
 

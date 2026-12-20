@@ -274,8 +274,8 @@ struct HomeView: View {
         .sheet(item: $sheet, onDismiss: { Task { await home.start.load() } }) { which in
             switch which {
             case .about(let start): AboutView(app: app, start: start)
-            case .devices(let byHand):
-                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint }), byHand: byHand) { sheet = nil }
+            case .devices:
+                DeviceSetupView(model: DeviceSetupModel(box: home.site, pageHint: home.site.siteId.flatMap { app.sites.get($0)?.lanHint })) { sheet = nil }
             case .plan: PlanSetupView(plan: home.start.plan) { sheet = nil }
             }
         }
@@ -703,8 +703,8 @@ private struct CarPage: View {
 enum HomeSheet: Hashable, Identifiable {
     case about(AboutView.Start)
     /// The home's devices: the box looks for them on the home's network,
-    /// or the owner names one by hand.
-    case devices(byHand: Bool)
+    /// and one it does not know is named by hand inside the same page.
+    case devices
     /// Turning on the plan, for a home whose battery waits for it.
     case plan
     var id: Self { self }

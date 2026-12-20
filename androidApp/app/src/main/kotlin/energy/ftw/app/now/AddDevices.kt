@@ -26,18 +26,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import energy.ftw.app.L
 import energy.ftw.app.SetupProminent
-import energy.ftw.app.SetupQuiet
 import energy.ftw.app.Symbol
 import energy.ftw.app.Type
 import energy.ftw.charts.Theme
 
 /**
  * A paired home with no device yet, as a new box's is: what FTW needs, and
- * the two ways to give it. The same two stand in Settings for later. The
+ * the one way to give it. The same one stands in Settings for later. The
  * twin of `AddDevices` in appleApp/FTW/UI/NowView.swift.
  */
 @Composable
-internal fun AddDevices(modifier: Modifier, look: () -> Unit, byHand: () -> Unit) {
+internal fun AddDevices(modifier: Modifier, add: () -> Unit) {
     BoxWithConstraints(modifier.testTag("start.devices")) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight)
@@ -58,10 +57,7 @@ internal fun AddDevices(modifier: Modifier, look: () -> Unit, byHand: () -> Unit
                     textAlign = TextAlign.Center,
                 )
             }
-            Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                SetupProminent(L("Look for devices"), "start.look", action = look)
-                SetupQuiet(L("Add a device by hand"), "start.byHand", action = byHand)
-            }
+            Box(Modifier.padding(top = 6.dp)) { SetupProminent(L("Add a device"), "start.add", action = add) }
         }
     }
 }

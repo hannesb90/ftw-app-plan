@@ -3,21 +3,19 @@ import SwiftUI
 
 /// A home's devices, opened from the home once it is paired: the box looks
 /// for devices on the home's network and the owner adds them one at a time,
-/// Add, Add, Done; or the owner names one by hand. One device at a time, one
-/// prominent action at the foot, the same quiet look as pairing.
+/// Add, Add, Done. A device the look did not know is named by hand, inside
+/// the same page. One device at a time, one prominent action at the foot,
+/// the same quiet look as pairing.
 struct DeviceSetupView: View {
     @State private var model: DeviceSetupModel
-    /// The owner names the device: the catalog opens with no look before it.
-    let byHand: Bool
     /// The owner is done here, for now.
     let done: () -> Void
     /// What the owner typed to narrow the catalog.
     @State private var query = ""
     @Environment(\.openURL) private var openURL
 
-    init(model: DeviceSetupModel, byHand: Bool = false, done: @escaping () -> Void) {
+    init(model: DeviceSetupModel, done: @escaping () -> Void) {
         _model = State(initialValue: model)
-        self.byHand = byHand
         self.done = done
     }
 
@@ -39,10 +37,7 @@ struct DeviceSetupView: View {
             } foot: {
                 foot
             }
-            .task {
-                guard model.phase == .starting else { return }
-                if byHand { await model.beginManual() } else { await model.start() }
-            }
+            .task { if model.phase == .starting { await model.start() } }
         }
     }
 
@@ -384,12 +379,9 @@ struct DeviceSetupView: View {
     @ViewBuilder private var foot: some View {
         switch model.phase {
         case .starting, .looking:
-            // By hand, the catalog is on its way and Back stands under it.
-            if !byHand {
-                Button(L("Set up later")) { done() }
-                    .buttonStyle(.quiet)
-                    .accessibilityIdentifier("devices.later")
-            }
+            Button(L("Set up later")) { done() }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.later")
         case .offering, .trying, .adding, .skipping:
             SetupButton(model.phase == .trying ? L("Trying…") : model.phase == .adding ? L("Adding…") : L("Add")) {
                 Task { await model.add() }
@@ -421,11 +413,12 @@ struct DeviceSetupView: View {
             } else {
                 SetupButton(L("Go to my home")) { done() }
                     .accessibilityIdentifier("devices.done")
-                if model.offersByHand {
-                    Button(L("Add a device")) { Task { await model.beginManual() } }
-                        .buttonStyle(.quiet)
-                        .accessibilityIdentifier("devices.addByHand")
-                }
+                // This page is the one way to add a device, so by hand is
+                // always inside it: a device the look cannot see is named
+                // here.
+                Button(L("Add a device")) { Task { await model.beginManual() } }
+                    .buttonStyle(.quiet)
+                    .accessibilityIdentifier("devices.addByHand")
             }
         case .choosing:
             if model.chosen != nil {
@@ -440,8 +433,7 @@ struct DeviceSetupView: View {
                 .disabled(model.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("devices.add")
             }
-            // An owner who began by hand, and picked nothing, leaves.
-            Button(L("Back")) { if model.backLeaves { done() } else { model.back() } }
+            Button(L("Back")) { model.back() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.back")
         case .failed:

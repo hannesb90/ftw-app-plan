@@ -190,11 +190,6 @@ public class DeviceSetupModel(
     /** How many of those there are. */
     public val unrecognised: Int get() = unknown.size
 
-    /**
-     * The end offers one more device by hand: something answered that FTW
-     * does not know, or the owner has just added one that way.
-     */
-    public val offersByHand: Boolean get() = unrecognised > 0 || offers.any { it.byHand }
 
     /** Modbus drivers the box can add by hand. */
     public var catalog: List<DriverChoice> by mutableStateOf(emptyList())
@@ -254,16 +249,6 @@ public class DeviceSetupModel(
 
     /** The offers added, in order. */
     public val added: List<Offer> get() = offers.filter { outcomes[it.id] is Outcome.Added }
-
-    /**
-     * The box has looked in this run. An owner who began by hand has seen no
-     * look, and going back from the list leaves.
-     */
-    public var looked: Boolean by mutableStateOf(false)
-        private set
-
-    /** Back, from here, has nowhere to go but out. */
-    public val backLeaves: Boolean get() = phase == Phase.CHOOSING && chosen == null && !looked && offers.isEmpty()
 
     /** The scan recognised nothing, so the owner is not done until they add one or leave. */
     public val nothingKnown: Boolean get() = offers.isEmpty() && alreadySetUp.isEmpty() && added.isEmpty()
@@ -339,7 +324,6 @@ public class DeviceSetupModel(
     }
 
     private suspend fun take(look: JsonElement?) {
-        looked = true
         homeMeasured = look?.get("site_meter")?.bool ?: false
         val fresh = mutableListOf<Offer>()
         val before = mutableListOf<Offer>()
@@ -461,7 +445,7 @@ public class DeviceSetupModel(
      * look before it.
      */
     public suspend fun beginManual() {
-        if (phase != Phase.STARTING && phase != Phase.DONE && phase != Phase.CHOOSING) return
+        if (phase != Phase.DONE && phase != Phase.CHOOSING) return
         phase = Phase.CHOOSING
         message = null
         chosen = null

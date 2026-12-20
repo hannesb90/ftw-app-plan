@@ -55,11 +55,11 @@ final class OnboardingWalk: XCTestCase {
         shoot("paired")
 
         // Paired through FTW Cloud, the home opens and asks for its devices.
-        let asks = app.buttons["start.look"]
+        let asks = app.buttons["start.add"]
         XCTAssertTrue(asks.waitForExistence(timeout: 30), "the home did not ask for its devices")
         Thread.sleep(forTimeInterval: 1)
         shoot("home-asks")
-        tap(asks, "Look for devices")
+        tap(asks, "Add a device")
         let looking = app.descendants(matching: .any)["devices.looking"].firstMatch
         XCTAssertTrue(looking.waitForExistence(timeout: 30), "the box did not start to look")
         shoot("devices-looking")

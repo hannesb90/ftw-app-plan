@@ -166,16 +166,16 @@ internal fun NowScreen(app: AppModel, home: HomeModels, open: (HomeRoute) -> Uni
     Column(Modifier.fillMaxSize().background(Theme.ground)) {
         HomeBar(app, home, app.homeName)
         // Asked once, and only of an owner (`ResearchShare.asks`): the flow
-        // and the plan share the room under it while it stands.
-        ResearchCard(home.research)
+        // and the plan share the room under it while it stands. It waits
+        // until the home has its devices.
+        if (!start.addsDevices) ResearchCard(home.research)
         val actions = carActions(site, loadpoints)
         if (start.addsDevices) {
             // Nothing to draw a flow from yet: the home asks for its
             // devices in the flow's place.
             AddDevices(
                 Modifier.fillMaxWidth().weight(1f).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = StripPlace.FOOT.dp),
-                look = { app.setUp(AppModel.HomeSetup.DEVICES) },
-                byHand = { app.setUp(AppModel.HomeSetup.DEVICE_BY_HAND) },
+                add = { app.setUp(AppModel.HomeSetup.DEVICES) },
             )
         } else {
             BoxWithConstraints(

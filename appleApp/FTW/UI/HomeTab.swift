@@ -82,22 +82,23 @@ struct HomeTabView: View {
                 .accessibilityIdentifier("settings.cars")
             }
             BoxVersionRow(version: home.version)
-            if home.start.turnsOnPlan {
-                Button { sheet = .plan } label: {
-                    Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
+            // An owner's, in a real home: the simulated home and a phone
+            // that may only look have neither row.
+            if home.start.offersDevices {
+                if home.start.turnsOnPlan {
+                    Button { sheet = .plan } label: {
+                        Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
+                    }
+                    .accessibilityIdentifier("settings.plan")
                 }
-                .accessibilityIdentifier("settings.plan")
+                // The one way to add a device, whenever one is new: the box
+                // looks on the home's network, and a device it does not
+                // know is named by hand inside the same page.
+                Button { sheet = .devices } label: {
+                    Label(L("Add a device"), systemImage: "plus.circle")
+                }
+                .accessibilityIdentifier("settings.devices")
             }
-            // The home's devices, whenever one is new: the box looks for
-            // them, or the owner names one.
-            Button { sheet = .devices(byHand: false) } label: {
-                Label(L("Look for devices"), systemImage: "dot.radiowaves.left.and.right")
-            }
-            .accessibilityIdentifier("settings.devices")
-            Button { sheet = .devices(byHand: true) } label: {
-                Label(L("Add a device by hand"), systemImage: "plus.circle")
-            }
-            .accessibilityIdentifier("settings.deviceByHand")
         } header: {
             Text(app.homeName)
         }

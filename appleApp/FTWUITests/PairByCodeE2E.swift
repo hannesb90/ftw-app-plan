@@ -23,7 +23,8 @@ final class PairByCodeE2E: XCTestCase {
     /// link opens the home, the home asks for its devices, and nothing
     /// looks until the owner says so. Then the box looks, the device is
     /// added, its plan turned on, and the home is live and asks no more.
-    /// Settings then has both ways to a device, and no row for the plan.
+    /// Settings then has the one way to add a device, with by hand inside
+    /// it, and no row for the plan.
     /// `TEST_RUNNER_FTW_E2E_NO_DEVICES=1` beside such a box, with a device
     /// on its network for it to find. With `TEST_RUNNER_FTW_E2E_PLAN=later`
     /// the plan is left for later, and turned on from its row in Settings.
@@ -35,20 +36,11 @@ final class PairByCodeE2E: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["pair.offer"].firstMatch.waitForExistence(timeout: 15), "the link was let go")
         app.buttons["pair.primary"].tap()
 
-        let asks = app.buttons["start.look"]
+        let asks = app.buttons["start.add"]
         XCTAssertTrue(asks.waitForExistence(timeout: 90), "the home did not ask for its devices: \(app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label))")
-        XCTAssertTrue(app.buttons["start.byHand"].exists)
         XCTAssertTrue(app.buttons["Hem"].exists, "the home's own tabs are not there")
         XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists, "the box looked before the owner asked")
         keep(app, "e2e-home-asks")
-
-        // By hand first, and back out again: the catalog, with no look.
-        app.buttons["start.byHand"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 30), "no list of devices to add by hand")
-        XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists)
-        keep(app, "e2e-by-hand")
-        app.buttons["devices.back"].tap()
-        XCTAssertTrue(asks.waitForExistence(timeout: 10), "Back from the list did not return to the home")
 
         asks.tap()
         XCTAssertTrue(app.descendants(matching: .any)["devices.looking"].firstMatch.waitForExistence(timeout: 30), "the box did not start to look")
@@ -82,11 +74,11 @@ final class PairByCodeE2E: XCTestCase {
         }
         home(app, later ? "devices-live-no-plan" : "devices-live", wait: 120)
 
-        // Settings: both ways to a device at any time, and the plan's row
-        // only while a plan waits to be turned on.
+        // Settings: the one way to add a device at any time, and the plan's
+        // row only while a plan waits to be turned on.
         settings.tap()
-        XCTAssertTrue(app.buttons["settings.devices"].waitForExistence(timeout: 10), "Settings has no Look for devices")
-        XCTAssertTrue(app.buttons["settings.deviceByHand"].exists, "Settings has no Add a device by hand")
+        let addRow = app.buttons["settings.devices"]
+        XCTAssertTrue(addRow.waitForExistence(timeout: 10), "Settings has no Add a device")
         if later {
             XCTAssertTrue(planRow.waitForExistence(timeout: 30), "Settings does not offer the plan left for later")
             keep(app, "e2e-settings-plan-waits")
@@ -96,11 +88,25 @@ final class PairByCodeE2E: XCTestCase {
         }
         XCTAssertTrue(planRow.waitForNonExistence(timeout: 90), "Settings still offers a plan that is on")
         keep(app, "e2e-settings")
-        app.buttons["settings.deviceByHand"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 60), "no list of devices from Settings")
-        XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists)
+
+        // Add a device, from Settings: the box looks again, the device it
+        // already reads is not offered twice, and by hand is inside the
+        // same page whatever the look found.
+        addRow.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.looking"].firstMatch.waitForExistence(timeout: 60), "Add a device did not start a look")
+        let ended = XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "exists == true"), evaluatedWith: done)], timeout: 180)
+        XCTAssertEqual(ended, .completed, "the look from Settings did not end")
+        XCTAssertFalse(add.exists, "a device the box already reads was offered again")
+        keep(app, "e2e-settings-look")
+        let byHand = app.buttons["devices.addByHand"]
+        XCTAssertTrue(byHand.exists, "the devices' page does not offer by hand")
+        byHand.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 60), "no list of devices to add by hand")
+        keep(app, "e2e-by-hand")
         app.buttons["devices.back"].tap()
-        XCTAssertTrue(app.buttons["settings.devices"].waitForExistence(timeout: 10), "Back from the list did not return to Settings")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Back from the list did not return to the look's end")
+        done.tap()
+        XCTAssertTrue(addRow.waitForExistence(timeout: 10), "leaving the devices' page did not return to Settings")
         app.buttons["Hem"].tap()
         home(app, later ? "plan-on-from-settings" : "home-again", wait: 120)
     }
@@ -207,7 +213,7 @@ final class PairByCodeE2E: XCTestCase {
         keep(app, "e2e-\(name)")
         XCTAssertEqual(seen, .completed, "the box did not let the phone in: \(grid.exists ? "\(grid.value ?? "")" : "no grid")")
         // A home that reads its devices asks for none.
-        XCTAssertFalse(app.buttons["start.look"].exists, "a home with devices asks for them")
+        XCTAssertFalse(app.buttons["start.add"].exists, "a home with devices asks for them")
     }
 
     @MainActor

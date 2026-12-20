@@ -58,7 +58,8 @@ struct NowView: View {
             .task(id: [site.standing.phase == .streaming, site.canConfigure && site.hasPassthrough, site.standing.hasReadings]) { await home.start.load() }
             .animation(.easeOut(duration: 0.25), value: home.start.addsDevices)
             .toolbar {
-                if home.research.asks {
+                // The ask about research waits until the home has its devices.
+                if home.research.asks, !home.start.addsDevices {
                     ToolbarItem(placement: .topBarTrailing) {
                         ResearchAsk { asking = true }
                     }
@@ -95,7 +96,7 @@ struct NowView: View {
             if home.start.addsDevices {
                 // Nothing to draw a flow from yet: the home asks for its
                 // devices in the flow's place.
-                AddDevices(look: { sheet = .devices(byHand: false) }, byHand: { sheet = .devices(byHand: true) })
+                AddDevices { sheet = .devices }
                     .transition(.opacity)
             } else {
                 Group {
@@ -119,10 +120,9 @@ struct NowView: View {
 }
 
 /// A paired home with no device yet, as a new box's is: what FTW needs, and
-/// the two ways to give it. The same two stand in Settings for later.
+/// the one way to give it. The same one stands in Settings for later.
 private struct AddDevices: View {
-    let look: () -> Void
-    let byHand: () -> Void
+    let add: () -> Void
 
     var body: some View {
         ScrollView {
@@ -141,14 +141,9 @@ private struct AddDevices: View {
                         .foregroundStyle(Theme.fgDim)
                 }
                 .multilineTextAlignment(.center)
-                VStack(spacing: 6) {
-                    SetupButton(L("Look for devices"), look)
-                        .accessibilityIdentifier("start.look")
-                    Button(L("Add a device by hand"), action: byHand)
-                        .buttonStyle(.quiet)
-                        .accessibilityIdentifier("start.byHand")
-                }
-                .padding(.top, 6)
+                SetupButton(L("Add a device"), add)
+                    .accessibilityIdentifier("start.add")
+                    .padding(.top, 6)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 24)

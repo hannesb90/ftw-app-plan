@@ -445,11 +445,12 @@ public class AppModel(
 
     /** A part of a home's setup, which stands over the home while it is open. */
     public enum class HomeSetup {
-        /** The box looks for devices on the home's network (`DeviceSetupModel`). */
+        /**
+         * Adding a device: the box looks on the home's network, and one it
+         * does not know is named by hand inside the same page
+         * (`DeviceSetupModel`).
+         */
         DEVICES,
-
-        /** The owner names a device by hand. */
-        DEVICE_BY_HAND,
 
         /** Turning on the plan (`PlanSetupModel`). */
         PLAN,

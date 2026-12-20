@@ -136,11 +136,11 @@ import java.util.Locale
  * switch, as Android's rows are.
  */
 @Composable
-internal fun DeviceSetupView(model: DeviceSetupModel, byHand: Boolean = false, onDone: () -> Unit) {
+internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     // By hand, the owner names the device: the catalog opens with no look
     // before it.
-    LaunchedEffect(model) { if (model.phase == Phase.STARTING) if (byHand) model.beginManual() else model.start() }
+    LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
     // A rotation can cancel the catalog load. The list is still open, so ask again.
     LaunchedEffect(model.phase, model.catalog.isEmpty(), model.catalogLoading, model.message, model.chosen) {
         if (model.phase == Phase.CHOOSING && model.catalog.isEmpty() && !model.catalogLoading && model.message == null && model.chosen == null && !model.catalogSettled) {
@@ -159,7 +159,7 @@ internal fun DeviceSetupView(model: DeviceSetupModel, byHand: Boolean = false, o
         // The search stands in the middle of the page; what it finds is
         // read from the top.
         middle = searching,
-        foot = { Foot(model, byHand, onDone) { work -> scope.launch { work() } } },
+        foot = { Foot(model, onDone) { work -> scope.launch { work() } } },
     ) {
         // One part at a time: the last goes before the next comes in, so
         // the two never show over each other.
@@ -588,10 +588,10 @@ internal fun Problem(text: String, modifier: Modifier = Modifier) {
 
 /** The one prominent action for this step, and its quiet way out. [run] starts a model's suspending step. */
 @Composable
-private fun Foot(model: DeviceSetupModel, byHand: Boolean, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
+private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
         // By hand, the catalog is on its way and Back stands under it.
-        Phase.STARTING, Phase.LOOKING -> if (!byHand) SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
                 Phase.TRYING -> L("Trying…")
@@ -612,7 +612,9 @@ private fun Foot(model: DeviceSetupModel, byHand: Boolean, onDone: () -> Unit, r
             SetupQuiet(L("Go to my home"), "devices.done", action = onDone)
         } else {
             SetupProminent(L("Go to my home"), "devices.done", action = onDone)
-            if (model.offersByHand) SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
+            // This page is the one way to add a device, so by hand is
+            // always inside it: a device the look cannot see is named here.
+            SetupQuiet(L("Add a device"), "devices.addByHand") { run { model.beginManual() } }
         }
         Phase.CHOOSING -> {
             if (model.chosen != null) {
@@ -622,7 +624,7 @@ private fun Foot(model: DeviceSetupModel, byHand: Boolean, onDone: () -> Unit, r
                 }
             }
             // An owner who began by hand, and picked nothing, leaves.
-            SetupQuiet(L("Back"), "devices.back") { if (model.backLeaves) onDone() else model.back() }
+            SetupQuiet(L("Back"), "devices.back") { model.back() }
         }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }

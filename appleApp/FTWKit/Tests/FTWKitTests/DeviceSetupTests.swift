@@ -275,11 +275,10 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(setup.message?.contains("6607") == true)
         await setup.add()
         #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
-        // Added, it is known: nothing is left that FTW does not know, the
-        // next device's form starts empty, and the end still offers one.
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
         #expect(setup.unrecognised == 0)
         #expect(setup.address.isEmpty)
-        #expect(setup.offersByHand)
         let driver = box.adds.first?["driver"]
         #expect(driver?["name"]?.string == "huawei")
         #expect(driver?["lua"]?.string == "drivers/huawei.lua")
@@ -290,66 +289,36 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["config"] == nil)
     }
 
-    /// A new box restarts once right after it is paired. An owner who goes
-    /// straight to the list then waits for it, and gets it: the box is
-    /// asked again until it answers. One that stays away is said so.
+    /// A new box restarts once right after it is paired. An owner whose
+    /// look found nothing and who then opens the list waits for it, and
+    /// gets it: the box is asked again until it answers. One that stays
+    /// away is said so.
     @Test func aBoxOnItsWayBackIsAskedAgainForItsList() async {
-        let box = ScriptedSetupBox(looks: [])
+        let nothing = JSON.object([("state", .string("done")), ("site_meter", .bool(false)), ("devices", .array([]))])
+        let box = ScriptedSetupBox(looks: [nothing])
         box.catalog = Self.catalog
-        box.catalogFailures = 3
         let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .done && setup.nothingKnown)
+        box.catalogFailures = 3
         await setup.beginManual()
         #expect(setup.phase == .choosing)
-        #expect(box.asked == Array(repeating: "GET /api/drivers/catalog", count: 4))
+        #expect(box.asked.filter { $0 == "GET /api/drivers/catalog" }.count == 4)
         #expect(!setup.catalog.isEmpty)
         #expect(setup.message == nil)
         #expect(!setup.catalogLoading)
 
-        let away = ScriptedSetupBox(looks: [])
+        let away = ScriptedSetupBox(looks: [nothing])
         away.catalog = Self.catalog
-        away.catalogFailures = DeviceSetupModel.startTries + 1
         let waiting = DeviceSetupModel(box: away, tick: {})
+        await waiting.start()
+        away.catalogFailures = DeviceSetupModel.startTries + 1
         await waiting.beginManual()
         #expect(waiting.catalog.isEmpty)
         #expect(waiting.message == "That didn't work. Try again.")
         // Asked again, it is there.
         await waiting.beginManual()
         #expect(!waiting.catalog.isEmpty)
-    }
-
-    /// From the home, an owner who knows the device names it straight away:
-    /// the box is not asked to look, and Back from the list has nowhere to
-    /// go but out.
-    @Test func anOwnerWhoKnowsTheDeviceBeginsByHand() async throws {
-        let box = ScriptedSetupBox(looks: [], tests: [Self.tried(true, type: "battery", watts: -800)])
-        box.catalog = Self.catalog
-        let setup = DeviceSetupModel(box: box, tick: {})
-        await setup.beginManual()
-        #expect(setup.phase == .choosing)
-        #expect(box.asked == ["GET /api/drivers/catalog"])
-        #expect(setup.matching("").first?.catalogID == "huawei")
-        #expect(setup.backLeaves)
-        let huawei = try #require(setup.catalog.first { $0.catalogID == "huawei" })
-        setup.pick(huawei)
-        #expect(!setup.backLeaves)
-        setup.back()
-        #expect(setup.phase == .choosing && setup.chosen == nil)
-        #expect(setup.backLeaves)
-
-        setup.pick(huawei)
-        setup.editAddress("192.168.1.50")
-        #expect(setup.confirmManual())
-        await setup.add()
-        #expect(setup.phase == .done)
-        #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
-        #expect(!setup.nothingKnown)
-        #expect(!box.asked.contains { $0.hasSuffix("/api/discovery") })
-        // One more: Back now returns to what was added.
-        await setup.beginManual()
-        #expect(setup.phase == .choosing)
-        #expect(!setup.backLeaves)
-        setup.back()
-        #expect(setup.phase == .done)
     }
 
     @Test func theBoxPageIsAHomeAddressWithItsPort() {

@@ -565,7 +565,6 @@ public enum NodeWords {
         "The box looked on your home network and did not recognise an inverter, a meter or a charger.": "Boxen sökte i hemmets nätverk och kände inte igen en växelriktare, en mätare eller en laddare.",
         "On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code.": "På hemmets Wi-Fi frågar sidan efter koden som står på boxen, tio bokstäver och siffror. En passkey sätter inget huslösenord, så använd den koden.",
         "Add a device": "Lägg till en enhet",
-        "Add a device by hand": "Lägg till en enhet för hand",
         "Add your devices": "Lägg till dina enheter",
         "FTW shows your home once it reads your inverter, battery, meter or charger.":
             "FTW visar ditt hem när den läser din växelriktare, ditt batteri, din elmätare eller din laddbox.",
@@ -637,7 +636,6 @@ public enum NodeWords {
         "The box could not read your meter, so it only measures for now. Try again.":
             "Boxen kunde inte läsa din mätare, så den bara mäter tills vidare. Försök igen.",
         "Your box took too long. Try again.": "Boxen tog för lång tid på sig. Försök igen.",
-        "Look for devices": "Leta efter enheter",
         "Share Wi-Fi": "Dela Wi-Fi",
         "Type a network": "Skriv ett nätverk",
         "Back": "Tillbaka",

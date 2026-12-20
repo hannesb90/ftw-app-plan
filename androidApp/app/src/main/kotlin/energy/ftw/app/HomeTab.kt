@@ -100,15 +100,21 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
                 null
             },
             { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
-            if (start.turnsOnPlan) {
+            // An owner's, in a real home: the simulated home and a phone
+            // that may only look have neither row.
+            if (start.offersDevices && start.turnsOnPlan) {
                 { ListRow(L("Turn on the plan"), symbol = Symbol.BOLT, modifier = Modifier.testTag("settings.plan")) { app.setUp(AppModel.HomeSetup.PLAN) } }
             } else {
                 null
             },
-            // The home's devices, whenever one is new: the box looks for
-            // them, or the owner names one.
-            if (app.isDemo) null else ({ ListRow(L("Look for devices"), symbol = Symbol.WAVES, modifier = Modifier.testTag("settings.devices")) { app.setUp(AppModel.HomeSetup.DEVICES) } }),
-            if (app.isDemo) null else ({ ListRow(L("Add a device by hand"), symbol = Symbol.PLUS, modifier = Modifier.testTag("settings.deviceByHand")) { app.setUp(AppModel.HomeSetup.DEVICE_BY_HAND) } }),
+            // The one way to add a device, whenever one is new: the box
+            // looks on the home's network, and a device it does not know is
+            // named by hand inside the same page.
+            if (start.offersDevices) {
+                { ListRow(L("Add a device"), symbol = Symbol.PLUS, modifier = Modifier.testTag("settings.devices")) { app.setUp(AppModel.HomeSetup.DEVICES) } }
+            } else {
+                null
+            },
         ),
     )
 }

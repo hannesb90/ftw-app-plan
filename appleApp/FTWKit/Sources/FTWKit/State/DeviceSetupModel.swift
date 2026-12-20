@@ -141,9 +141,6 @@ public final class DeviceSetupModel {
     /// How many of those there are.
     public var unrecognised: Int { unknown.count }
 
-    /// The end offers one more device by hand: something answered that FTW
-    /// does not know, or the owner has just added one that way.
-    public var offersByHand: Bool { unrecognised > 0 || offers.contains(where: \.byHand) }
     /// Modbus drivers the box can add by hand.
     public private(set) var catalog: [DriverChoice] = []
     /// The catalog is on its way.
@@ -195,13 +192,6 @@ public final class DeviceSetupModel {
         page = Self.page(of: pageHint)
         plan = PlanSetupModel(box: box, tick: tick)
     }
-
-    /// The box has looked in this run. An owner who began by hand has seen
-    /// no look, and going back from the list leaves.
-    public private(set) var looked = false
-
-    /// Back, from here, has nowhere to go but out.
-    public var backLeaves: Bool { phase == .choosing && chosen == nil && !looked && offers.isEmpty }
 
     /// The scan recognised nothing, so the owner is not done until they add one or leave.
     public var nothingKnown: Bool {
@@ -264,7 +254,6 @@ public final class DeviceSetupModel {
     }
 
     private func take(_ look: JSON?) async {
-        looked = true
         homeMeasured = look?["site_meter"]?.bool ?? false
         var fresh: [Offer] = []
         var before: [Offer] = []
@@ -416,12 +405,11 @@ public final class DeviceSetupModel {
     // MARK: adding a device the scan did not know
 
     /// Asks the box for its catalog and opens the form. Huawei and Solis come
-    /// first. It is also where an owner who knows the device begins, with
-    /// no look before it. A new box restarts once right after it is paired,
-    /// to take the home's time zone: a box that does not answer yet is
-    /// asked again for a while, as a look asks it.
+    /// first. A new box restarts once right after it is paired, to take the
+    /// home's time zone: a box that does not answer yet is asked again for a
+    /// while, as a look asks it.
     public func beginManual() async {
-        guard phase == .starting || phase == .done || phase == .choosing else { return }
+        guard phase == .done || phase == .choosing else { return }
         phase = .choosing
         message = nil
         chosen = nil

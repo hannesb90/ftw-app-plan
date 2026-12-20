@@ -118,8 +118,7 @@ internal fun RootView(app: AppModel, launch: Launch) {
                 }
                 BackHandler(enabled = setup != null, onBack = close)
                 when (setup) {
-                    AppModel.HomeSetup.DEVICES, AppModel.HomeSetup.DEVICE_BY_HAND ->
-                        DeviceSetupView(AppProcess.deviceSetup(home), byHand = setup == AppModel.HomeSetup.DEVICE_BY_HAND, onDone = close)
+                    AppModel.HomeSetup.DEVICES -> DeviceSetupView(AppProcess.deviceSetup(home), onDone = close)
                     AppModel.HomeSetup.PLAN -> PlanSetupView(AppProcess.homeStart(home).plan, close)
                     null -> kept.SaveableStateProvider("home") {
                         HomeView(app, home, start, launch::takeOpenVersion)

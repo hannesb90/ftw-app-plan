@@ -33,9 +33,8 @@ final class OnboardingE2E: XCTestCase {
 
         // Paired through FTW Cloud, the home opens. It has no device yet,
         // and asks for them in the flow's place.
-        let asks = app.buttons["start.look"]
+        let asks = app.buttons["start.add"]
         XCTAssertTrue(asks.waitForExistence(timeout: 90), "the home did not ask for its devices: \(app.staticTexts.allElementsBoundByIndex.prefix(6).map(\.label))")
-        XCTAssertTrue(app.buttons["start.byHand"].exists)
         XCTAssertTrue(app.buttons["Hem"].exists, "the home's own tabs are not there")
         XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists, "the box looked before the owner asked")
         shoot(app, "e2e-home-asks")

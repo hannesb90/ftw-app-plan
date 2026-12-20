@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import energy.ftw.wire.protocol.ApiMethod
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -38,12 +39,22 @@ public class HomeStartModel(
         country,
     )
 
-    /** How many devices the box reads. Null until it has said. */
+    /**
+     * How many devices the home has: those the box reads, or failing any,
+     * those it has known. Null until the box has said.
+     */
     public var devices: Int? by mutableStateOf(null)
         private set
 
     /** Turning on the plan, where there is one to turn on. */
     public val plan: PlanSetupModel = PlanSetupModel(box, scope, tick, country)
+
+    /**
+     * This phone may add a device to this home: an owner's, and a real
+     * home. Settings offers it on this alone; the home also needs
+     * [addsDevices].
+     */
+    public val offersDevices: Boolean get() = owner()
 
     /** The home has no device to show: the owner adds the first. */
     public val addsDevices: Boolean get() = devices == 0
@@ -68,7 +79,22 @@ public class HomeStartModel(
         } catch (_: Exception) {
             null
         } ?: return
-        devices = read.size
+        var known = read.size
+        if (known == 0) {
+            // A driver that did not start is not among those the box reads,
+            // yet its device is the home's. The box remembers each device
+            // it has known: the home asks only when it has none of those
+            // either.
+            val seen = try {
+                (box.call(ApiMethod.GET, "/api/devices", null) as? JsonObject)?.get("devices") as? JsonArray
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return
+            known = seen.size
+        }
+        devices = known
         if (read.isNotEmpty()) plan.load()
     }
 }

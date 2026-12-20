@@ -72,7 +72,7 @@ final class RealBoxWalk: XCTestCase {
         let share = app.descendants(matching: .any)["pair.shareWifi"].firstMatch
         let primary = app.descendants(matching: .any)["pair.primary"].firstMatch
         // Paired, the home opens and asks for its devices.
-        let asks = app.buttons["start.look"]
+        let asks = app.buttons["start.add"]
         let devices = app.descendants(matching: .any)["devices.looking"].firstMatch
         let add = app.buttons["devices.add"]
         var tapped = Date()
@@ -129,7 +129,7 @@ final class RealBoxWalk: XCTestCase {
         if asks.waitForExistence(timeout: 30) {
             shoot("home-asks-for-devices")
             asks.tap()
-            say("tap: Look for devices")
+            say("tap: Add a device")
         } else if !devices.exists && !add.exists {
             return fail("the home did not ask for its devices", app)
         }

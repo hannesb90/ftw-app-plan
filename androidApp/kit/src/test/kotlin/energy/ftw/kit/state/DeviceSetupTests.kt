@@ -322,11 +322,10 @@ class DeviceSetupTests {
         assertTrue(setup.message!!.contains("6607"))
         setup.add()
         assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
-        // Added, it is known: nothing is left that FTW does not know, the
-        // next device's form starts empty, and the end still offers one.
+        // Added, it is known: nothing is left that FTW does not know, and
+        // the next device's form starts empty.
         assertEquals(0, setup.unrecognised)
         assertEquals("", setup.address)
-        assertTrue(setup.offersByHand)
         val driver = box.adds.first()["driver"]
         assertEquals("huawei", driver?.get("name")?.string)
         assertEquals("drivers/huawei.lua", driver?.get("lua")?.string)
@@ -393,72 +392,39 @@ class DeviceSetupTests {
      * in en_GB and sv_SE): these are its answers.
      */
     /**
-     * A new box restarts once right after it is paired. An owner who goes
-     * straight to the list then waits for it, and gets it: the box is
-     * asked again until it answers. One that stays away is said so.
+     * A new box restarts once right after it is paired. An owner whose
+     * look found nothing and who then opens the list waits for it, and
+     * gets it: the box is asked again until it answers. One that stays
+     * away is said so.
      */
     @Test
     fun aBoxOnItsWayBackIsAskedAgainForItsList() = runTest {
-        val box = ScriptedSetupBox(looks = emptyList())
+        val nothing = obj("state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(false), "devices" to JsonArray(emptyList()))
+        val box = ScriptedSetupBox(looks = listOf(nothing))
         box.catalog = catalog()
-        box.catalogFailures = 3
         val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.DONE, setup.phase)
+        assertTrue(setup.nothingKnown)
+        box.catalogFailures = 3
         setup.beginManual()
         assertEquals(Phase.CHOOSING, setup.phase)
-        assertEquals(List(4) { "GET /api/drivers/catalog" }, box.asked)
+        assertEquals(4, box.asked.count { it == "GET /api/drivers/catalog" })
         assertTrue(setup.catalog.isNotEmpty())
         assertNull(setup.message)
         assertFalse(setup.catalogLoading)
 
-        val away = ScriptedSetupBox(looks = emptyList())
+        val away = ScriptedSetupBox(looks = listOf(nothing))
         away.catalog = catalog()
-        away.catalogFailures = DeviceSetupModel.START_TRIES + 1
         val waiting = DeviceSetupModel(away, this, tick = {})
+        waiting.start()
+        away.catalogFailures = DeviceSetupModel.START_TRIES + 1
         waiting.beginManual()
         assertTrue(waiting.catalog.isEmpty())
         assertEquals("That didn't work. Try again.", waiting.message)
         // Asked again, it is there.
         waiting.beginManual()
         assertTrue(waiting.catalog.isNotEmpty())
-    }
-
-    /**
-     * From the home, an owner who knows the device names it straight away:
-     * the box is not asked to look, and Back from the list has nowhere to
-     * go but out.
-     */
-    @Test
-    fun anOwnerWhoKnowsTheDeviceBeginsByHand() = runTest {
-        val box = ScriptedSetupBox(looks = emptyList(), tests = listOf(tried(true, type = "battery", watts = -800.0)))
-        box.catalog = catalog()
-        val setup = DeviceSetupModel(box, this, tick = {})
-        setup.beginManual()
-        assertEquals(Phase.CHOOSING, setup.phase)
-        assertEquals(listOf("GET /api/drivers/catalog"), box.asked)
-        assertEquals("huawei", setup.matching("").first().catalogID)
-        assertTrue(setup.backLeaves)
-        val huawei = setup.catalog.first { it.catalogID == "huawei" }
-        setup.pick(huawei)
-        assertFalse(setup.backLeaves)
-        setup.back()
-        assertEquals(Phase.CHOOSING, setup.phase)
-        assertNull(setup.chosen)
-        assertTrue(setup.backLeaves)
-
-        setup.pick(huawei)
-        setup.editAddress("192.168.1.50")
-        assertTrue(setup.confirmManual())
-        setup.add()
-        assertEquals(Phase.DONE, setup.phase)
-        assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
-        assertFalse(setup.nothingKnown)
-        assertFalse(box.asked.any { it.endsWith("/api/discovery") })
-        // One more: Back now returns to what was added.
-        setup.beginManual()
-        assertEquals(Phase.CHOOSING, setup.phase)
-        assertFalse(setup.backLeaves)
-        setup.back()
-        assertEquals(Phase.DONE, setup.phase)
     }
 
     @Test
