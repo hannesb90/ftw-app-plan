@@ -199,7 +199,7 @@ public final class PairModel {
                 justPaired = true
                 await pairedMoment()
             }
-            app.paired(site.siteId, newBox: newBox)
+            app.paired(site.siteId)
         } catch is PasskeyCancelled {
             // A dismissed sheet is not a fault and gets no error voice.
             stage = .intro

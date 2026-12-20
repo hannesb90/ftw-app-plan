@@ -72,6 +72,8 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
     // asked at most every five minutes, corrects it.
     val streaming = home.site.session.phase == SessionPhase.STREAMING
     LaunchedEffect(home, streaming) { home.research.load(maxAgeMs = 300_000.0) }
+    // Whether a plan waits to be turned on, for its row.
+    LaunchedEffect(home, streaming, home.site.canConfigure && home.site.hasPassthrough) { AppProcess.homeStart(home).load() }
 }
 
 /**
@@ -80,6 +82,7 @@ internal fun HomeTabView(app: AppModel, home: HomeModels, open: (HomeRoute) -> U
  */
 @Composable
 private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit) {
+    val start = AppProcess.homeStart(home)
     Group(
         header = app.homeName,
         rows = listOf(
@@ -97,8 +100,15 @@ private fun ThisHome(app: AppModel, home: HomeModels, open: (HomeRoute) -> Unit)
                 null
             },
             { BoxVersionRow(home.version) { open(HomeRoute.Version) } },
-            // The step after pairing, again whenever a device is new.
-            if (app.isDemo) null else ({ ListRow(L("Look for devices"), symbol = Symbol.WAVES, modifier = Modifier.testTag("settings.devices")) { app.setUpDevices() } }),
+            if (start.turnsOnPlan) {
+                { ListRow(L("Turn on the plan"), symbol = Symbol.BOLT, modifier = Modifier.testTag("settings.plan")) { app.setUp(AppModel.HomeSetup.PLAN) } }
+            } else {
+                null
+            },
+            // The home's devices, whenever one is new: the box looks for
+            // them, or the owner names one.
+            if (app.isDemo) null else ({ ListRow(L("Look for devices"), symbol = Symbol.WAVES, modifier = Modifier.testTag("settings.devices")) { app.setUp(AppModel.HomeSetup.DEVICES) } }),
+            if (app.isDemo) null else ({ ListRow(L("Add a device by hand"), symbol = Symbol.PLUS, modifier = Modifier.testTag("settings.deviceByHand")) { app.setUp(AppModel.HomeSetup.DEVICE_BY_HAND) } }),
         ),
     )
 }

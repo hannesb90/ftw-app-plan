@@ -284,6 +284,41 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["config"] == nil)
     }
 
+    /// From the home, an owner who knows the device names it straight away:
+    /// the box is not asked to look, and Back from the list has nowhere to
+    /// go but out.
+    @Test func anOwnerWhoKnowsTheDeviceBeginsByHand() async throws {
+        let box = ScriptedSetupBox(looks: [], tests: [Self.tried(true, type: "battery", watts: -800)])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(box.asked == ["GET /api/drivers/catalog"])
+        #expect(setup.matching("").first?.catalogID == "huawei")
+        #expect(setup.backLeaves)
+        let huawei = try #require(setup.catalog.first { $0.catalogID == "huawei" })
+        setup.pick(huawei)
+        #expect(!setup.backLeaves)
+        setup.back()
+        #expect(setup.phase == .choosing && setup.chosen == nil)
+        #expect(setup.backLeaves)
+
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.50")
+        #expect(setup.confirmManual())
+        await setup.add()
+        #expect(setup.phase == .done)
+        #expect(setup.added.map(\.name) == ["Huawei SUN2000 Hybrid Inverter"])
+        #expect(!setup.nothingKnown)
+        #expect(!box.asked.contains { $0.hasSuffix("/api/discovery") })
+        // One more: Back now returns to what was added.
+        await setup.beginManual()
+        #expect(setup.phase == .choosing)
+        #expect(!setup.backLeaves)
+        setup.back()
+        #expect(setup.phase == .done)
+    }
+
     @Test func theBoxPageIsAHomeAddressWithItsPort() {
         #expect(DeviceSetupModel.page(of: nil) == "http://ftw.local:8080")
         #expect(DeviceSetupModel.page(of: "") == "http://ftw.local:8080")

@@ -55,6 +55,8 @@ struct HomeTabView: View {
         // The research choice paints from the phone's copy; the box's
         // answer, asked at most every five minutes, corrects it.
         .task(id: home.site.standing.phase == .streaming) { await home.research.load(maxAgeMs: 300_000) }
+        // Whether a plan waits to be turned on, for its row.
+        .task(id: [home.site.standing.phase == .streaming, home.site.canConfigure && home.site.hasPassthrough]) { await home.start.load() }
         // A pull here also has the box ask for releases now, so a beta
         // out since its last look shows at once (Fredrik, 30 Nov 2026).
         .refreshable {
@@ -80,11 +82,22 @@ struct HomeTabView: View {
                 .accessibilityIdentifier("settings.cars")
             }
             BoxVersionRow(version: home.version)
-            // The step after pairing, again whenever a device is new.
-            Button { sheet = .devices } label: {
+            if home.start.turnsOnPlan {
+                Button { sheet = .plan } label: {
+                    Label(L("Turn on the plan"), systemImage: "bolt.badge.clock")
+                }
+                .accessibilityIdentifier("settings.plan")
+            }
+            // The home's devices, whenever one is new: the box looks for
+            // them, or the owner names one.
+            Button { sheet = .devices(byHand: false) } label: {
                 Label(L("Look for devices"), systemImage: "dot.radiowaves.left.and.right")
             }
             .accessibilityIdentifier("settings.devices")
+            Button { sheet = .devices(byHand: true) } label: {
+                Label(L("Add a device by hand"), systemImage: "plus.circle")
+            }
+            .accessibilityIdentifier("settings.deviceByHand")
         } header: {
             Text(app.homeName)
         }

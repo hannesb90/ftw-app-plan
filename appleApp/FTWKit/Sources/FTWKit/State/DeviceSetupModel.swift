@@ -196,6 +196,13 @@ public final class DeviceSetupModel {
         plan = PlanSetupModel(box: box, tick: tick)
     }
 
+    /// The box has looked in this run. An owner who began by hand has seen
+    /// no look, and going back from the list leaves.
+    public private(set) var looked = false
+
+    /// Back, from here, has nowhere to go but out.
+    public var backLeaves: Bool { phase == .choosing && chosen == nil && !looked && offers.isEmpty }
+
     /// The scan recognised nothing, so the owner is not done until they add one or leave.
     public var nothingKnown: Bool {
         offers.isEmpty && alreadySetUp.isEmpty && added.isEmpty
@@ -257,6 +264,7 @@ public final class DeviceSetupModel {
     }
 
     private func take(_ look: JSON?) async {
+        looked = true
         homeMeasured = look?["site_meter"]?.bool ?? false
         var fresh: [Offer] = []
         var before: [Offer] = []
@@ -407,9 +415,11 @@ public final class DeviceSetupModel {
 
     // MARK: adding a device the scan did not know
 
-    /// Asks the box for its catalog and opens the form. Huawei and Solis come first.
+    /// Asks the box for its catalog and opens the form. Huawei and Solis come
+    /// first. It is also where an owner who knows the device begins, with
+    /// no look before it.
     public func beginManual() async {
-        guard phase == .done || phase == .choosing else { return }
+        guard phase == .starting || phase == .done || phase == .choosing else { return }
         phase = .choosing
         message = nil
         chosen = nil

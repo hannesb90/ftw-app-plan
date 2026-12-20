@@ -1449,7 +1449,6 @@ class ShellTests {
         second.value
         assertEquals(2, radio.asked.size)
         assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
-        assertTrue(app.settingUpDevices)
     }
 
     /**
@@ -1488,11 +1487,11 @@ class ShellTests {
     }
 
     /**
-     * A new box paired beside the phone goes on to its devices; a home
-     * paired another way opens as it is.
+     * A new box paired beside the phone opens its home, as a home paired
+     * another way does. Its devices are added from there.
      */
     @Test
-    fun aBoxPairedBesideThePhoneGoesOnToItsDevices() = runTest {
+    fun aBoxPairedBesideThePhoneOpensItsHome() = runTest {
         val world = World(this)
         val app = world.app()
         app.launch()
@@ -1504,21 +1503,27 @@ class ShellTests {
         world.run(500.0)
         connecting.value
         assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
-        assertTrue(app.settingUpDevices)
+        assertFalse(app.needsPairing)
+        assertNull(app.setup)
         assertEquals(PairModel.Chapter.Connected, pair.chapter)
-        // Making the passkey was the owner's unlock a moment ago: the
-        // devices that follow do not ask for it again.
+        // Making the passkey was the owner's unlock a moment ago: a device
+        // added straight away does not ask for it again.
         val asked = world.passkeys.assertions.size
         assertEquals(StepUpOutcome.DONE, app.stepUp())
         assertEquals(asked, world.passkeys.assertions.size)
-        app.doneSettingUpDevices()
-        assertFalse(app.settingUpDevices)
+        // The home's setup opens over it, from the home or from Settings,
+        // and closes again.
+        app.setUp(AppModel.HomeSetup.DEVICE_BY_HAND)
+        assertEquals(AppModel.HomeSetup.DEVICE_BY_HAND, app.setup)
+        app.doneSettingUp()
+        assertNull(app.setup)
 
         val other = World(this)
         val scanned = other.app()
         scanned.launch()
         other.pair(scanned)
-        assertFalse(scanned.settingUpDevices)
+        assertNull(scanned.setup)
+        assertFalse(scanned.needsPairing)
     }
 
     /**
@@ -1555,7 +1560,7 @@ class ShellTests {
         assertEquals("", pair.wifiPassword)
         assertNull(pair.message)
         assertEquals(SessionPhase.STREAMING, app.site?.session?.phase)
-        assertTrue(app.settingUpDevices)
+        assertFalse(app.needsPairing)
     }
 
     /**

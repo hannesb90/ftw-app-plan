@@ -19,6 +19,70 @@ final class PairByCodeE2E: XCTestCase {
         home(app, "link")
     }
 
+    /// A home whose box has no device yet, as a new box's has none: the
+    /// link opens the home, the home asks for its devices, and nothing
+    /// looks until the owner says so. Then the box looks, the device is
+    /// added, its plan turned on, and the home is live and asks no more.
+    /// `TEST_RUNNER_FTW_E2E_NO_DEVICES=1` beside such a box, with a device
+    /// on its network for it to find.
+    @MainActor
+    func testAHomeWithoutDevicesAsksForThemAndGoesLive() throws {
+        let link = try given("FTW_E2E_LINK")
+        _ = try given("FTW_E2E_NO_DEVICES")
+        let app = launch(["-FTWPairLink", link])
+        XCTAssertTrue(app.descendants(matching: .any)["pair.offer"].firstMatch.waitForExistence(timeout: 15), "the link was let go")
+        app.buttons["pair.primary"].tap()
+
+        let asks = app.buttons["start.look"]
+        XCTAssertTrue(asks.waitForExistence(timeout: 90), "the home did not ask for its devices: \(app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label))")
+        XCTAssertTrue(app.buttons["start.byHand"].exists)
+        XCTAssertTrue(app.buttons["Hem"].exists, "the home's own tabs are not there")
+        XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists, "the box looked before the owner asked")
+        keep(app, "e2e-home-asks")
+
+        // By hand first, and back out again: the catalog, with no look.
+        app.buttons["start.byHand"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.driver.solis"].firstMatch.waitForExistence(timeout: 30), "no list of devices to add by hand")
+        XCTAssertFalse(app.descendants(matching: .any)["devices.looking"].firstMatch.exists)
+        keep(app, "e2e-by-hand")
+        app.buttons["devices.back"].tap()
+        XCTAssertTrue(asks.waitForExistence(timeout: 10), "Back from the list did not return to the home")
+
+        asks.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["devices.looking"].firstMatch.waitForExistence(timeout: 30), "the box did not start to look")
+        keep(app, "e2e-looking")
+        let add = app.buttons["devices.add"], done = app.buttons["devices.done"], again = app.buttons["devices.again"], turnOn = app.buttons["plan.turnOn"]
+        let deadline = Date().addingTimeInterval(240)
+        var added = 0
+        while Date() < deadline, !(done.exists || again.exists || turnOn.exists) {
+            if let button = try? add.snapshot(), button.isEnabled, add.isHittable {
+                keep(app, "e2e-offer")
+                add.tap()
+                added += 1
+                Thread.sleep(forTimeInterval: 2)
+            }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        XCTAssertFalse(again.exists, "the look failed")
+        XCTAssertGreaterThan(added, 0, "no device was found")
+        if turnOn.waitForExistence(timeout: 10) {
+            for (row, answer) in [("plan.area", "SE3 · Stockholm"), ("plan.fuse", "20 A, 3 faser")] {
+                app.buttons[row].tap()
+                XCTAssertTrue(app.buttons[answer].waitForExistence(timeout: 5), "\(answer) is not offered")
+                app.buttons[answer].tap()
+            }
+            app.textFields["plan.size"].tap()
+            app.textFields["plan.size"].typeText("9.6")
+            keep(app, "e2e-plan")
+            turnOn.tap()
+            XCTAssertTrue(turnOn.waitForNonExistence(timeout: 200), "the plan did not turn on")
+        } else {
+            done.tap()
+        }
+        home(app, "devices-live", wait: 120)
+        XCTAssertFalse(asks.exists, "the home still asks for devices")
+    }
+
     @MainActor
     func testAPastedLinkOpensTheHome() throws {
         let link = try given("FTW_E2E_LINK")
@@ -95,18 +159,23 @@ final class PairByCodeE2E: XCTestCase {
     /// proves nothing: the box has let the phone in once its readings are
     /// live. Grid's own value says so.
     @MainActor
-    private func home(_ app: XCUIApplication, _ name: String) {
+    private func home(_ app: XCUIApplication, _ name: String, wait: TimeInterval = 45) {
         let problem = app.staticTexts["pair.problem"]
         XCTAssertTrue(app.buttons["Hem"].waitForExistence(timeout: 60), "no home: \(problem.exists ? problem.label : "nothing said")")
         let grid = app.descendants(matching: .any)["now.node.grid"].firstMatch
         let live = NSPredicate(format: "value CONTAINS 'live' AND NOT value CONTAINS 'inte live'")
-        let seen = XCTWaiter.wait(for: [expectation(for: live, evaluatedWith: grid)], timeout: 45)
+        let seen = XCTWaiter.wait(for: [expectation(for: live, evaluatedWith: grid)], timeout: wait)
+        keep(app, "e2e-\(name)")
+        XCTAssertEqual(seen, .completed, "the box did not let the phone in: \(grid.exists ? "\(grid.value ?? "")" : "no grid")")
+    }
+
+    @MainActor
+    private func keep(_ app: XCUIApplication, _ name: String) {
         let shot = app.screenshot()
-        Shots.keep(shot, as: "e2e-\(name)")
+        Shots.keep(shot, as: name)
         let kept = XCTAttachment(screenshot: shot)
-        kept.name = "e2e-\(name)"
+        kept.name = name
         kept.lifetime = .keepAlways
         add(kept)
-        XCTAssertEqual(seen, .completed, "the box did not let the phone in: \(grid.exists ? "\(grid.value ?? "")" : "no grid")")
     }
 }

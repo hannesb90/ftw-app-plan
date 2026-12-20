@@ -120,8 +120,9 @@ import kotlinx.serialization.json.putJsonObject
 import java.util.Locale
 
 /**
- * The last step of a new box's first minute: the box looks for devices on
- * the home's network and the owner adds them one at a time, Add, Add, Done.
+ * A home's devices, opened from the home once it is paired: the box looks
+ * for devices on the home's network and the owner adds them one at a time,
+ * Add, Add, Done; or the owner names one by hand.
  * One device at a time, one prominent action at the foot, the same quiet
  * look as pairing.
  *
@@ -135,9 +136,11 @@ import java.util.Locale
  * switch, as Android's rows are.
  */
 @Composable
-internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
+internal fun DeviceSetupView(model: DeviceSetupModel, byHand: Boolean = false, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(model) { if (model.phase == Phase.STARTING) model.start() }
+    // By hand, the owner names the device: the catalog opens with no look
+    // before it.
+    LaunchedEffect(model) { if (model.phase == Phase.STARTING) if (byHand) model.beginManual() else model.start() }
     // A rotation can cancel the catalog load. The list is still open, so ask again.
     LaunchedEffect(model.phase, model.catalog.isEmpty(), model.catalogLoading, model.message, model.chosen) {
         if (model.phase == Phase.CHOOSING && model.catalog.isEmpty() && !model.catalogLoading && model.message == null && model.chosen == null && !model.catalogSettled) {
@@ -156,7 +159,7 @@ internal fun DeviceSetupView(model: DeviceSetupModel, onDone: () -> Unit) {
         // The search stands in the middle of the page; what it finds is
         // read from the top.
         middle = searching,
-        foot = { Foot(model, onDone) { work -> scope.launch { work() } } },
+        foot = { Foot(model, byHand, onDone) { work -> scope.launch { work() } } },
     ) {
         // One part at a time: the last goes before the next comes in, so
         // the two never show over each other.
@@ -585,9 +588,10 @@ internal fun Problem(text: String, modifier: Modifier = Modifier) {
 
 /** The one prominent action for this step, and its quiet way out. [run] starts a model's suspending step. */
 @Composable
-private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
+private fun Foot(model: DeviceSetupModel, byHand: Boolean, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
-        Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        // By hand, the catalog is on its way and Back stands under it.
+        Phase.STARTING, Phase.LOOKING -> if (!byHand) SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
                 Phase.TRYING -> L("Trying…")
@@ -617,7 +621,8 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
                     if (model.confirmManual()) run { model.add() }
                 }
             }
-            SetupQuiet(L("Back"), "devices.back") { model.back() }
+            // An owner who began by hand, and picked nothing, leaves.
+            SetupQuiet(L("Back"), "devices.back") { if (model.backLeaves) onDone() else model.back() }
         }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }

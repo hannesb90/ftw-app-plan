@@ -36,6 +36,8 @@ public final class HomeModels {
     public let research: ResearchShare
     /// Last night's summary (22:00–07:00), for Hem's "Inatt" card.
     public let night: NightShare
+    /// What is left of the home's setup: its devices, then its plan.
+    public let start: HomeStartModel
 
     /// `cache` is what the app left for its widgets. Each model opens on
     /// the sealed home file first, and on these records where it has none.
@@ -56,6 +58,7 @@ public final class HomeModels {
         version = BoxVersion(site: site)
         research = ResearchShare(site: site)
         night = NightShare(site: site)
+        start = HomeStartModel(site: site)
         // The nodes Now drew, so the next launch draws them in their places
         // before its first reading.
         site.keep { [weak site, weak loadpoints] home in
@@ -403,14 +406,14 @@ public final class AppModel {
         offeredLink = link
     }
 
-    /// A new box paired beside the phone: its devices are set up next.
-    public func paired(_ siteId: String, newBox: Bool = false) {
+    /// Pairing ends at the home, for a new box too. Its devices are added
+    /// from there (`HomeStartModel`).
+    public func paired(_ siteId: String) {
         offeredLink = nil
         recovering = false
         pairingAnother = false
         pairedAtMs = scheduler.nowMs
         open(siteId)
-        settingUpDevices = newBox
     }
 
     /// When this phone paired, this run: making the passkey was Face ID,
@@ -418,20 +421,11 @@ public final class AppModel {
     private var pairedAtMs: Double?
     static let pairingCountsMs: Double = 5 * 60_000
 
-    /// The last step of a new box's first minute is under way: the devices
-    /// on the home's network (`DeviceSetupModel`).
-    public private(set) var settingUpDevices = false
-
     /// The question about notifications has nothing to do with what is on
-    /// the screen yet: the devices are being set up, or the home is new and
-    /// has no charger, whose car is what most notifications are about.
+    /// the screen yet: the home is new and has no charger, whose car is
+    /// what most notifications are about.
     public var notificationsCanWait: Bool {
-        settingUpDevices || home.map { $0.site.isNew && $0.loadpoints.points.isEmpty } ?? false
-    }
-
-    /// The owner is done with the devices, for now.
-    public func doneSettingUpDevices() {
-        settingUpDevices = false
+        home.map { $0.site.isNew && $0.loadpoints.points.isEmpty } ?? false
     }
 
     // MARK: Access

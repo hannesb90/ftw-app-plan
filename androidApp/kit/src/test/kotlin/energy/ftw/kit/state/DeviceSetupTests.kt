@@ -383,6 +383,45 @@ class DeviceSetupTests {
      * iPhone's number format writes it (`.number.precision(.fractionLength)`
      * in en_GB and sv_SE): these are its answers.
      */
+    /**
+     * From the home, an owner who knows the device names it straight away:
+     * the box is not asked to look, and Back from the list has nowhere to
+     * go but out.
+     */
+    @Test
+    fun anOwnerWhoKnowsTheDeviceBeginsByHand() = runTest {
+        val box = ScriptedSetupBox(looks = emptyList(), tests = listOf(tried(true, type = "battery", watts = -800.0)))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertEquals(listOf("GET /api/drivers/catalog"), box.asked)
+        assertEquals("huawei", setup.matching("").first().catalogID)
+        assertTrue(setup.backLeaves)
+        val huawei = setup.catalog.first { it.catalogID == "huawei" }
+        setup.pick(huawei)
+        assertFalse(setup.backLeaves)
+        setup.back()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertNull(setup.chosen)
+        assertTrue(setup.backLeaves)
+
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.50")
+        assertTrue(setup.confirmManual())
+        setup.add()
+        assertEquals(Phase.DONE, setup.phase)
+        assertEquals(listOf("Huawei SUN2000 Hybrid Inverter"), setup.added.map { it.name })
+        assertFalse(setup.nothingKnown)
+        assertFalse(box.asked.any { it.endsWith("/api/discovery") })
+        // One more: Back now returns to what was added.
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertFalse(setup.backLeaves)
+        setup.back()
+        assertEquals(Phase.DONE, setup.phase)
+    }
+
     @Test
     fun aReadingIsWrittenAsTheIPhoneWritesIt() {
         fun read(type: String, watts: Double) = DeviceSetupModel.reading(tried(true, type = type, watts = watts))

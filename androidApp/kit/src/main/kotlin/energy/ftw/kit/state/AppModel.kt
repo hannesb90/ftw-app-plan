@@ -426,14 +426,14 @@ public class AppModel(
         offeredLink = link
     }
 
-    /** A new box paired beside the phone ([newBox]): its devices are set up next. */
-    public fun paired(siteId: String, newBox: Boolean = false) {
+    /** Pairing ends at the home, for a new box too. Its devices are added from there ([HomeStartModel]). */
+    public fun paired(siteId: String) {
         offeredLink = null
         recovering = false
         pairingAnother = false
         pairedAtMs = scheduler.nowMs
+        setup = null
         open(siteId)
-        settingUpDevices = newBox
     }
 
     /**
@@ -443,21 +443,30 @@ public class AppModel(
      */
     private var pairedAtMs: Double? = null
 
-    /**
-     * The last step of a new box's first minute is under way: the devices
-     * on the home's network (`DeviceSetupModel`).
-     */
-    public var settingUpDevices: Boolean by mutableStateOf(false)
-        private set
+    /** A part of a home's setup, which stands over the home while it is open. */
+    public enum class HomeSetup {
+        /** The box looks for devices on the home's network (`DeviceSetupModel`). */
+        DEVICES,
 
-    /** The owner looks for devices again, from Settings. */
-    public fun setUpDevices() {
-        settingUpDevices = true
+        /** The owner names a device by hand. */
+        DEVICE_BY_HAND,
+
+        /** Turning on the plan (`PlanSetupModel`). */
+        PLAN,
     }
 
-    /** The owner is done with the devices, for now. */
-    public fun doneSettingUpDevices() {
-        settingUpDevices = false
+    /** The part of the home's setup that is open, from the home or from Settings. */
+    public var setup: HomeSetup? by mutableStateOf(null)
+        private set
+
+    /** The owner opens a part of the home's setup. */
+    public fun setUp(what: HomeSetup) {
+        setup = what
+    }
+
+    /** The owner is done with it, for now. */
+    public fun doneSettingUp() {
+        setup = null
     }
 
     // Access

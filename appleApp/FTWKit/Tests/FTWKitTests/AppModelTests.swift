@@ -668,7 +668,6 @@ import FTWDemo
         await second.value
         #expect(radio.asked.count == 2)
         #expect(app.site?.session.phase == .streaming)
-        #expect(app.settingUpDevices)
     }
 
     /// The box iOS's card hands over goes on by itself once; after a
@@ -705,9 +704,9 @@ import FTWDemo
         #expect(pair.nearby.phase == .off)
     }
 
-    /// A new box paired beside the phone goes on to its devices; a home
-    /// paired another way opens as it is.
-    @Test func aBoxPairedBesideThePhoneGoesOnToItsDevices() async throws {
+    /// A new box paired beside the phone opens its home, as a home paired
+    /// another way does. Its devices are added from there.
+    @Test func aBoxPairedBesideThePhoneOpensItsHome() async throws {
         let world = World()
         let app = world.app()
         app.launch()
@@ -721,18 +720,15 @@ import FTWDemo
         await world.run(500)
         await connecting.value
         #expect(app.site?.session.phase == .streaming)
-        #expect(app.settingUpDevices)
+        #expect(!app.needsPairing && app.home != nil)
         #expect(pair.chapter == .connected)
-        // Making the passkey was Face ID a moment ago: the devices that
-        // follow do not ask for it again.
+        // Making the passkey was Face ID a moment ago: a device added
+        // straight away does not ask for it again.
         let asked = world.passkeys.assertions.count
         #expect(await app.stepUp() == .done)
         #expect(world.passkeys.assertions.count == asked)
-        #expect(app.notificationsCanWait)
-        app.doneSettingUpDevices()
-        #expect(!app.settingUpDevices)
-        // The home opens on its power flow: with no charger there is
-        // nothing to notify about yet, and the question waits.
+        // The home is new and has no charger: there is nothing to notify
+        // about yet, and the question waits.
         #expect(app.home?.site.isNew == true)
         #expect(app.notificationsCanWait == (app.home?.loadpoints.points.isEmpty ?? true))
 
@@ -742,7 +738,7 @@ import FTWDemo
         await other.run(500)
         await pairing.value
         #expect(scanned.site?.session.phase == .streaming)
-        #expect(!scanned.settingUpDevices)
+        #expect(scanned.home != nil)
     }
 
     @Test func decliningCloudOnThisPhoneSurvivesRestartWithoutOpeningASocket() async throws {
