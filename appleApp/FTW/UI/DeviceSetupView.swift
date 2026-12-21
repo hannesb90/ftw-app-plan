@@ -163,7 +163,7 @@ struct DeviceSetupView: View {
             if model.leftAllOut {
                 // Found, and every one left out: not "none found".
                 Text(L("No devices added")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(L("You left them out for now. Add them any time under Settings, Look for devices."))
+                Text(L("You left them out for now. Add them any time under Settings, Add a device."))
                     .foregroundStyle(Theme.fgDim)
             } else if model.nothingKnown {
                 Text(L("No devices found")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)

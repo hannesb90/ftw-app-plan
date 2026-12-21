@@ -47,8 +47,8 @@ public object NodeWords {
         "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji." to
             "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
         "No devices added" to "Inga enheter tillagda",
-        "You left them out for now. Add them any time under Settings, Look for devices." to
-            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
+        "You left them out for now. Add them any time under Settings, Add a device." to
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet.",
         "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
         "Connecting to your box…" to "Ansluter till din box…",
         "FTW box found" to "FTW-box hittad",

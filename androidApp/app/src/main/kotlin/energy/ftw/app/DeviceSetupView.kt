@@ -390,7 +390,7 @@ private fun Summary(model: DeviceSetupModel) {
         if (model.leftAllOut) {
             // Found, and every one left out: not "none found".
             Text(L("No devices added"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
-            Text(L("You left them out for now. Add them any time under Settings, Look for devices."), style = Type.body, color = Theme.ink2)
+            Text(L("You left them out for now. Add them any time under Settings, Add a device."), style = Type.body, color = Theme.ink2)
         } else if (model.nothingKnown) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."), style = Type.body, color = Theme.ink2)

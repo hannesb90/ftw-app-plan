@@ -647,8 +647,8 @@ public enum NodeWords {
         "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji.":
             "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
         "No devices added": "Inga enheter tillagda",
-        "You left them out for now. Add them any time under Settings, Look for devices.":
-            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
+        "You left them out for now. Add them any time under Settings, Add a device.":
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet.",
         "Share this iPhone's Wi-Fi": "Dela iPhonens Wi-Fi",
         "Join this network": "Anslut till nätverket",
         "Network name": "Nätverkets namn",
