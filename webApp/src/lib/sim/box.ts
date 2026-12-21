@@ -67,6 +67,7 @@ import {
 } from '$lib/protocol/messages'
 import { SAFETY_K_DEFAULT, clampSafetyK, trustFromSafetyK, type BatteryExport } from '$lib/format/plan-prefs'
 import { MAX_MANUAL_HOLD_S, SimApi, evPluggedIn } from './api'
+import { SimSetup } from './setup'
 import { SimCars, type SimCar } from './cars'
 import { SimUpdate } from './update'
 import { roleHasScope, ROLE_SCOPES, CAP_CLOUD_TUN, CAP_DER_CAR } from '$lib/protocol/contract'
@@ -369,6 +370,11 @@ export interface SimBoxOptions {
    * the disclosure first.
    */
   mode?: SiteMode
+  /**
+   * A box nobody has set up: it reads no device yet, and its look finds
+   * some. Otherwise the home is set up, as the stream says it is.
+   */
+  newBox?: boolean
 }
 
 export class SimBox {
@@ -456,6 +462,7 @@ export class SimBox {
     this.update = new SimUpdate(this.#now)
     this.#cars = opts.cars ? new SimCars(opts.cars) : null
     this.#api = new SimApi({
+      setup: new SimSetup(this.#now, opts.newBox === true),
       update: this.update,
       restart: (offMs, boot) => this.restart(offMs, boot),
       house: this.house,
