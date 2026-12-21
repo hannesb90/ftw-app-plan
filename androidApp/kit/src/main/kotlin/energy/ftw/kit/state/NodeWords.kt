@@ -47,8 +47,8 @@ public object NodeWords {
         "A Wi-Fi password has only plain letters, digits and signs: no å, ä, ö or emoji." to
             "Ett Wi-Fi-lösenord har bara vanliga bokstäver, siffror och tecken: inga å, ä, ö eller emojier.",
         "No devices added" to "Inga enheter tillagda",
-        "You left them out for now. Add them any time under Settings, Look for devices." to
-            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter.",
+        "You left them out for now. Add them any time under Settings, Add a device." to
+            "Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet.",
         "Looking for your box. Keep this phone close to it." to "Letar efter din box. Håll telefonen nära den.",
         "Connecting to your box…" to "Ansluter till din box…",
         "FTW box found" to "FTW-box hittad",
@@ -637,6 +637,8 @@ public object NodeWords {
         "The box looked on your home network and did not recognise an inverter, a meter or a charger." to "Boxen sökte i hemmets nätverk och kände inte igen en växelriktare, en mätare eller en laddare.",
         "On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code." to "På hemmets Wi-Fi frågar sidan efter koden som står på boxen, tio bokstäver och siffror. En passkey sätter inget huslösenord, så använd den koden.",
         "Add a device" to "Lägg till en enhet",
+        "Add a device by hand" to "Lägg till en enhet för hand",
+        "FTW already reads a device at this address." to "FTW läser redan en enhet på den här adressen.",
         "Add your devices" to "Lägg till dina enheter",
         "FTW shows your home once it reads your inverter, battery, meter or charger." to
             "FTW visar ditt hem när den läser din växelriktare, ditt batteri, din elmätare eller din laddbox.",

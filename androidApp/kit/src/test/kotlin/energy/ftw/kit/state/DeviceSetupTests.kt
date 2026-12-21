@@ -37,6 +37,10 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
 
     /** The first asks for the catalog that find no box yet. */
     var catalogFailures = 0
+
+    /** What the box reads now and has known. Null is a box that does not say. */
+    var drivers: JsonElement? = null
+    var devices: JsonElement? = null
     var addError: Exception? = null
 
     /** Android's own: when set, a try waits here, as a device takes its time to answer. */
@@ -66,6 +70,8 @@ class ScriptedSetupBox(looks: List<JsonElement>, tests: List<JsonElement> = empt
                 addError?.let { throw it }
                 obj("status" to JsonPrimitive("ok"))
             }
+            path == "/api/drivers" -> drivers
+            path == "/api/devices" -> devices
             path == "/api/drivers/catalog" -> {
                 if (catalogFailures > 0) {
                     catalogFailures -= 1
@@ -391,6 +397,93 @@ class DeviceSetupTests {
      * iPhone's number format writes it (`.number.precision(.fractionLength)`
      * in en_GB and sv_SE): these are its answers.
      */
+    /**
+     * By hand is there at once: an owner who knows the device does not wait
+     * for the look. The look is left, the box gives its list, and Back from
+     * the list looks again, to the look's own end.
+     */
+    @Test
+    fun byHandIsThereWhileTheBoxLooks() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(found), tests = listOf(tried(true)))
+        box.catalog = catalog()
+        // The owner taps it at the look's first tick.
+        var tap: (suspend () -> Unit)? = null
+        val setup = DeviceSetupModel(box, this, tick = { tap?.also { tap = null }?.invoke() })
+        tap = { setup.beginManual() }
+        setup.start()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        assertEquals(listOf("POST /api/discovery", "GET /api/drivers/catalog", "GET /api/drivers"), box.asked)
+
+        setup.start()
+        assertEquals(Phase.OFFERING, setup.phase)
+        assertTrue(setup.lookEnded)
+        assertFalse(setup.backLooksAgain)
+    }
+
+    /**
+     * A device FTW reads already is not tried again when it is named by
+     * hand: many take one caller at a time, and the try would hang on the
+     * one FTW holds. It is said to be there. One whose driver no longer
+     * runs, and another port at the same address, are tried as any other.
+     */
+    @Test
+    fun aDeviceTheBoxAlreadyReadsIsNotTriedAgain() = runTest {
+        val nothing = obj("state" to JsonPrimitive("done"), "site_meter" to JsonPrimitive(true), "devices" to JsonArray(emptyList()))
+        val box = ScriptedSetupBox(looks = listOf(nothing), tests = listOf(tried(true, type = "battery", watts = -800.0)))
+        box.catalog = catalog()
+        box.drivers = obj("solis" to obj())
+        box.devices = obj(
+            "devices" to JsonArray(
+                listOf(
+                    obj("driver_name" to JsonPrimitive("solis"), "endpoint" to JsonPrimitive("modbus://192.168.1.65:502")),
+                    obj("driver_name" to JsonPrimitive("gone"), "endpoint" to JsonPrimitive("modbus://192.168.1.70:502")),
+                ),
+            ),
+        )
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        setup.beginManual()
+        val huawei = setup.catalog.first { it.catalogID == "huawei" }
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(502)
+        assertFalse(setup.confirmManual())
+        assertEquals("FTW already reads a device at this address.", setup.message)
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertFalse("POST /api/drivers/test" in box.asked)
+
+        // The device whose driver is gone is no longer read: it is tried.
+        setup.editAddress("192.168.1.70")
+        assertTrue(setup.confirmManual())
+        setup.back()
+        // Another port at the first address is another device.
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(6607)
+        assertTrue(setup.confirmManual())
+        assertNull(setup.message)
+        assertEquals("fe80::1:502", DeviceSetupModel.place("modbus://[FE80::1]:502"))
+        assertNull(DeviceSetupModel.place("192.168.1.65"))
+    }
+
+    /** A look that failed still has the list by hand, and Back from it tries the look again. */
+    @Test
+    fun aLookThatFailedStillHasTheListByHand() = runTest {
+        val box = ScriptedSetupBox(looks = listOf(obj("state" to JsonPrimitive("failed"))))
+        box.catalog = catalog()
+        val setup = DeviceSetupModel(box, this, tick = {})
+        setup.start()
+        assertEquals(Phase.FAILED, setup.phase)
+        setup.beginManual()
+        assertEquals(Phase.CHOOSING, setup.phase)
+        assertNull(setup.message)
+        assertTrue(setup.catalog.isNotEmpty())
+        assertTrue(setup.backLooksAgain)
+    }
+
     /**
      * A new box restarts once right after it is paired. An owner whose
      * look found nothing and who then opens the list waits for it, and

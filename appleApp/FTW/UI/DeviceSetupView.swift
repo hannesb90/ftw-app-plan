@@ -163,7 +163,7 @@ struct DeviceSetupView: View {
             if model.leftAllOut {
                 // Found, and every one left out: not "none found".
                 Text(L("No devices added")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
-                Text(L("You left them out for now. Add them any time under Settings, Look for devices."))
+                Text(L("You left them out for now. Add them any time under Settings, Add a device."))
                     .foregroundStyle(Theme.fgDim)
             } else if model.nothingKnown {
                 Text(L("No devices found")).font(.title3.weight(.semibold)).foregroundStyle(Theme.fg)
@@ -379,6 +379,11 @@ struct DeviceSetupView: View {
     @ViewBuilder private var foot: some View {
         switch model.phase {
         case .starting, .looking:
+            // By hand is there at once: nobody waits for a look to name a
+            // device they know.
+            Button(L("Add a device by hand")) { Task { await model.beginManual() } }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.addByHand")
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.later")
@@ -433,12 +438,16 @@ struct DeviceSetupView: View {
                 .disabled(model.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("devices.add")
             }
-            Button(L("Back")) { model.back() }
+            // From a list opened beside a look, Back returns to the look.
+            Button(L("Back")) { if model.backLooksAgain { Task { await model.start() } } else { model.back() } }
                 .buttonStyle(.quiet)
                 .accessibilityIdentifier("devices.back")
         case .failed:
             SetupButton(L("Try again")) { Task { await model.start() } }
                 .accessibilityIdentifier("devices.again")
+            Button(L("Add a device by hand")) { Task { await model.beginManual() } }
+                .buttonStyle(.quiet)
+                .accessibilityIdentifier("devices.addByHand")
             assistantLink
             Button(L("Set up later")) { done() }
                 .buttonStyle(.quiet)

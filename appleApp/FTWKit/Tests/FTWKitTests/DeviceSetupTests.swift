@@ -2,6 +2,17 @@ import Foundation
 import Testing
 @testable import FTWKit
 
+/// Something done once, at a moment a test picks: a tap at a look's first tick.
+@MainActor
+final class Once {
+    var act: (() async -> Void)?
+    func run() async {
+        let now = act
+        act = nil
+        await now?()
+    }
+}
+
 /// A box that answers the device setup as a test says.
 @MainActor
 final class ScriptedSetupBox: DeviceSetupBox {
@@ -13,6 +24,9 @@ final class ScriptedSetupBox: DeviceSetupBox {
     var startFailures = 0
     /// The first asks for the catalog that find no box yet.
     var catalogFailures = 0
+    /// What the box reads now and has known. Nil is a box that does not say.
+    var drivers: JSON?
+    var devices: JSON?
     var addError: (any Error)?
     private var calls: [(APIMethod, String, JSON?)] = []
 
@@ -42,6 +56,10 @@ final class ScriptedSetupBox: DeviceSetupBox {
             case "/api/devices/add":
                 if let addError { throw addError }
                 return .object([("status", .string("ok"))])
+            case "/api/drivers":
+                return drivers
+            case "/api/devices":
+                return devices
             case "/api/drivers/catalog":
                 if catalogFailures > 0 {
                     catalogFailures -= 1
@@ -287,6 +305,81 @@ final class ScriptedSetupBox: DeviceSetupBox {
         #expect(driver?["capabilities"]?["modbus"]?["unit_id"]?.number == 1.0)
         #expect(driver?["battery_telemetry_only"]?.bool == true)
         #expect(driver?["config"] == nil)
+    }
+
+    /// By hand is there at once: an owner who knows the device does not wait
+    /// for the look. The look is left, the box gives its list, and Back
+    /// from the list looks again, to the look's own end.
+    @Test func byHandIsThereWhileTheBoxLooks() async {
+        let box = ScriptedSetupBox(looks: [Self.found], tests: [Self.tried(true)])
+        box.catalog = Self.catalog
+        let once = Once()
+        let setup = DeviceSetupModel(box: box, tick: { await once.run() })
+        // The owner taps it at the look's first tick.
+        once.act = { await setup.beginManual() }
+        await setup.start()
+        #expect(setup.phase == .choosing)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
+        // The look was left: the box was never asked what it had found.
+        #expect(box.asked == ["POST /api/discovery", "GET /api/drivers/catalog", "GET /api/drivers"])
+
+        await setup.start()
+        #expect(setup.phase == .offering)
+        #expect(setup.lookEnded && !setup.backLooksAgain)
+    }
+
+    /// A device FTW reads already is not tried again when it is named by
+    /// hand: many take one caller at a time, and the try would hang on the
+    /// one FTW holds. It is said to be there. One whose driver no longer
+    /// runs, and another port at the same address, are tried as any other.
+    @Test func aDeviceTheBoxAlreadyReadsIsNotTriedAgain() async throws {
+        let nothing = JSON.object([("state", .string("done")), ("site_meter", .bool(true)), ("devices", .array([]))])
+        let box = ScriptedSetupBox(looks: [nothing], tests: [Self.tried(true, type: "battery", watts: -800)])
+        box.catalog = Self.catalog
+        box.drivers = .object([("solis", .object([]))])
+        box.devices = .object([("devices", .array([
+            .object([("driver_name", .string("solis")), ("endpoint", .string("modbus://192.168.1.65:502"))]),
+            .object([("driver_name", .string("gone")), ("endpoint", .string("modbus://192.168.1.70:502"))]),
+        ]))])
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        await setup.beginManual()
+        let huawei = try #require(setup.catalog.first { $0.catalogID == "huawei" })
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(502)
+        #expect(!setup.confirmManual())
+        #expect(setup.message == "FTW already reads a device at this address.")
+        #expect(setup.phase == .choosing)
+        #expect(!box.asked.contains("POST /api/drivers/test"))
+
+        // The device whose driver is gone is no longer read: it is tried.
+        setup.editAddress("192.168.1.70")
+        #expect(setup.confirmManual())
+        setup.back()
+        // Another port at the first address is another device.
+        setup.pick(huawei)
+        setup.editAddress("192.168.1.65")
+        setup.usePort(6607)
+        #expect(setup.confirmManual())
+        #expect(setup.message == nil)
+        #expect(DeviceSetupModel.place(ofEndpoint: "modbus://[FE80::1]:502") == "fe80::1:502")
+        #expect(DeviceSetupModel.place(ofEndpoint: "192.168.1.65") == nil)
+    }
+
+    /// A look that failed still has the list by hand, and Back from it
+    /// tries the look again.
+    @Test func aLookThatFailedStillHasTheListByHand() async {
+        let box = ScriptedSetupBox(looks: [JSON.object([("state", .string("failed"))])])
+        box.catalog = Self.catalog
+        let setup = DeviceSetupModel(box: box, tick: {})
+        await setup.start()
+        #expect(setup.phase == .failed)
+        await setup.beginManual()
+        #expect(setup.phase == .choosing && setup.message == nil)
+        #expect(!setup.catalog.isEmpty)
+        #expect(setup.backLooksAgain)
     }
 
     /// A new box restarts once right after it is paired. An owner whose

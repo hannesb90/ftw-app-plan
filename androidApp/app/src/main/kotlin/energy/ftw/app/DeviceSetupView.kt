@@ -390,7 +390,7 @@ private fun Summary(model: DeviceSetupModel) {
         if (model.leftAllOut) {
             // Found, and every one left out: not "none found".
             Text(L("No devices added"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
-            Text(L("You left them out for now. Add them any time under Settings, Look for devices."), style = Type.body, color = Theme.ink2)
+            Text(L("You left them out for now. Add them any time under Settings, Add a device."), style = Type.body, color = Theme.ink2)
         } else if (model.nothingKnown) {
             Text(L("No devices found"), style = Type.title3.copy(fontWeight = FontWeight.SemiBold), color = Theme.ink)
             Text(L("The box looked on your home network and did not recognise an inverter, a meter or a charger."), style = Type.body, color = Theme.ink2)
@@ -591,7 +591,12 @@ internal fun Problem(text: String, modifier: Modifier = Modifier) {
 private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -> Unit) -> Unit) {
     when (model.phase) {
         // By hand, the catalog is on its way and Back stands under it.
-        Phase.STARTING, Phase.LOOKING -> SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        Phase.STARTING, Phase.LOOKING -> {
+            // By hand is there at once: nobody waits for a look to name a
+            // device they know.
+            SetupQuiet(L("Add a device by hand"), "devices.addByHand") { run { model.beginManual() } }
+            SetupQuiet(L("Set up later"), "devices.later", action = onDone)
+        }
         Phase.OFFERING, Phase.TRYING, Phase.ADDING, Phase.SKIPPING -> {
             val label = when (model.phase) {
                 Phase.TRYING -> L("Trying…")
@@ -624,10 +629,12 @@ private fun Foot(model: DeviceSetupModel, onDone: () -> Unit, run: (suspend () -
                 }
             }
             // An owner who began by hand, and picked nothing, leaves.
-            SetupQuiet(L("Back"), "devices.back") { model.back() }
+            // From a list opened beside a look, Back returns to the look.
+            SetupQuiet(L("Back"), "devices.back") { if (model.backLooksAgain) run { model.start() } else model.back() }
         }
         Phase.FAILED -> {
             SetupProminent(L("Try again"), "devices.again") { run { model.start() } }
+            SetupQuiet(L("Add a device by hand"), "devices.addByHand") { run { model.beginManual() } }
             AssistantLink()
             SetupQuiet(L("Set up later"), "devices.later", action = onDone)
         }

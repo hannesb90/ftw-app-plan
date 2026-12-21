@@ -250,6 +250,31 @@ public class DeviceSetupModel(
     /** The offers added, in order. */
     public val added: List<Offer> get() = offers.filter { outcomes[it.id] is Outcome.Added }
 
+    /**
+     * This run's look has given its answer. The list by hand is there at
+     * once, beside a look that still runs and after one that failed: until
+     * the look has answered, Back from the list looks again.
+     */
+    public var lookEnded: Boolean by mutableStateOf(false)
+        private set
+
+    /** Back, from the list, returns to a look that has no answer yet. */
+    public val backLooksAgain: Boolean get() = phase == Phase.CHOOSING && chosen == null && !lookEnded
+
+    /**
+     * Counts the looks, so that one left for the list and started again does
+     * not go on asking beside the new one.
+     */
+    private var looks = 0
+
+    /**
+     * Where the box reads a device now, as `host:port`. A device named by
+     * hand at one of these is said to be there already: many inverters and
+     * loggers take one caller at a time, so a try would hang on the one FTW
+     * holds and end in words about the box, not the device.
+     */
+    private var readNow: Set<String> = emptySet()
+
     /** The scan recognised nothing, so the owner is not done until they add one or leave. */
     public val nothingKnown: Boolean get() = offers.isEmpty() && alreadySetUp.isEmpty() && added.isEmpty()
 
@@ -278,13 +303,19 @@ public class DeviceSetupModel(
         phase = Phase.STARTING
         message = null
         chosen = null
+        lookEnded = false
+        looks += 1
+        val mine = looks
         var tries = 0
         while (true) {
             try {
                 box.call(ApiMethod.POST, "/api/discovery", null)
+                // The owner may have gone to the list by hand meanwhile.
+                if (mine != looks || phase != Phase.STARTING) return
                 break
             } catch (e: Exception) {
                 leaveIfCancelled()
+                if (mine != looks || phase != Phase.STARTING) return
                 if (e !is BoxApiError || !passing(e) || tries >= START_TRIES) {
                     fail(e, unknown = NodeWords.text("Your box can't look for devices yet."))
                     return
@@ -292,14 +323,14 @@ public class DeviceSetupModel(
                 tries += 1
                 tick()
                 leaveIfCancelled()
-                if (phase != Phase.STARTING) return
+                if (mine != looks || phase != Phase.STARTING) return
             }
         }
         phase = Phase.LOOKING
         for (ask in 0 until LOOK_TICKS) {
             tick()
             leaveIfCancelled()
-            if (phase != Phase.LOOKING) return
+            if (mine != looks || phase != Phase.LOOKING) return
             val look = try {
                 box.call(ApiMethod.GET, "/api/discovery", null)
             } catch (_: Exception) {
@@ -307,6 +338,7 @@ public class DeviceSetupModel(
                 // A box that drops out a moment is asked again.
                 continue
             }
+            if (mine != looks || phase != Phase.LOOKING) return
             when (look?.get("state")?.string) {
                 "done" -> {
                     take(look)
@@ -324,6 +356,7 @@ public class DeviceSetupModel(
     }
 
     private suspend fun take(look: JsonElement?) {
+        lookEnded = true
         homeMeasured = look?.get("site_meter")?.bool ?: false
         val fresh = mutableListOf<Offer>()
         val before = mutableListOf<Offer>()
@@ -441,16 +474,23 @@ public class DeviceSetupModel(
 
     /**
      * Asks the box for its catalog and opens the form. Huawei and Solis come
-     * first. It is also where an owner who knows the device begins, with no
-     * look before it.
+     * first. It is there at once, beside a look that still runs and after
+     * one that failed: nobody waits for a look to name a device they know.
+     * The look is left then, and Back from the list looks again. A new box
+     * restarts once right after it is paired, to take the home's time zone:
+     * a box that does not answer yet is asked again for a while, as a look
+     * asks it.
      */
     public suspend fun beginManual() {
-        if (phase != Phase.DONE && phase != Phase.CHOOSING) return
+        if (phase !in setOf(Phase.STARTING, Phase.LOOKING, Phase.FAILED, Phase.DONE, Phase.CHOOSING)) return
         phase = Phase.CHOOSING
         message = null
         chosen = null
         if (address.isEmpty()) unknown.firstOrNull()?.let { use(it) }
-        if (catalog.isNotEmpty() || catalogLoading) return
+        if (catalog.isNotEmpty() || catalogLoading) {
+            if (!catalogLoading) loadReadNow()
+            return
+        }
         catalogLoading = true
         try {
             // A new box restarts once right after it is paired, to take the
@@ -461,6 +501,7 @@ public class DeviceSetupModel(
                 try {
                     catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
                     catalogAsked = true
+                    loadReadNow()
                     return
                 } catch (e: CancellationException) {
                     throw e
@@ -479,6 +520,26 @@ public class DeviceSetupModel(
             }
         } finally {
             catalogLoading = false
+        }
+    }
+
+    /**
+     * Asks the box where it reads a device now: each device it has known
+     * (`GET /api/devices`) whose driver still runs (`GET /api/drivers`). A
+     * box that cannot say leaves what was known as it is.
+     */
+    private suspend fun loadReadNow() {
+        try {
+            val running = (box.call(ApiMethod.GET, "/api/drivers", null) as? JsonObject)?.keys ?: return
+            if (running.isEmpty()) return
+            val known = box.call(ApiMethod.GET, "/api/devices", null)?.get("devices")?.array ?: return
+            readNow = known.mapNotNull { device ->
+                if (device["driver_name"]?.string in running) place(device["endpoint"]?.string ?: "") else null
+            }.toSet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            leaveIfCancelled()
         }
     }
 
@@ -567,10 +628,16 @@ public class DeviceSetupModel(
             message = NodeWords.text("Unit ID is a whole number from 0 to 247. 1 is usual.")
             return false
         }
+        // A device FTW reads already is not tried again: it is there.
+        val place = "${parsed.host}:$port"
+        if (place in readNow || alreadySetUp.any { it.id == place } || added.any { it.id == place }) {
+            message = NodeWords.text("FTW already reads a device at this address.")
+            return false
+        }
         message = null
         val kept = offers.filterNot { it.byHand && outcomes[it.id] == null }
         val offer = Offer(
-            id = "${parsed.host}:$port", name = choice.name, maker = choice.maker, model = null, address = parsed.host,
+            id = place, name = choice.name, maker = choice.maker, model = null, address = parsed.host,
             reads = choice.reads, configured = null, driver = driverBlock(choice, parsed.host, port, unit),
             byHand = true, handID = choice.catalogID,
         )
@@ -620,6 +687,12 @@ public class DeviceSetupModel(
         internal const val START_TRIES: Int = 20
 
         /** A refusal that passes by itself: no answer yet, or busy. */
+        /** `host:port` of an endpoint such as `modbus://192.168.1.50:502`. */
+        internal fun place(endpoint: String): String? {
+            val rest = endpoint.substringAfter("://", "").substringBefore("/")
+            return rest.replace("[", "").replace("]", "").lowercase().ifEmpty { null }
+        }
+
         internal fun passing(e: BoxApiError): Boolean = e.code == "E_NO_ANSWER" || e.code == "E_UNAVAILABLE" || e.status == 503
 
         /** What a tried device read, in a few words: its first reading. */

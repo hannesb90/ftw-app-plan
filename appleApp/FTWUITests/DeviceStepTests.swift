@@ -175,7 +175,7 @@ final class DeviceStepTests: XCTestCase {
         let done = app.buttons["devices.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Inga enheter tillagda"].exists)
-        XCTAssertTrue(app.staticTexts["Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Leta efter enheter."].exists)
+        XCTAssertTrue(app.staticTexts["Du hoppade över dem för nu. Lägg till dem när du vill under Inställningar, Lägg till en enhet."].exists)
         XCTAssertFalse(app.staticTexts["Ditt hem är klart."].exists)
         XCTAssertFalse(app.staticTexts["Inga enheter hittades"].exists)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "Hoppade över")).count, 3)
