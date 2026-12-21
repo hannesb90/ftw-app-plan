@@ -116,6 +116,8 @@ private struct PlanBody: View {
     /// `-FTWPlanRingHeat NO` at launch switch them off, for screenshots.
     @AppStorage("FTWPlanRingCar") private var ringCar = true
     @AppStorage("FTWPlanRingHeat") private var ringHeat = true
+    /// The lanes the strip shows over the price (`PlanLaneMenu`).
+    @AppStorage(PlanLaneMenu.key) private var storedLanes: String?
 
     /// The clock, with its legend, at the least it draws at before the
     /// page scrolls; the lanes have their own least.
@@ -172,6 +174,8 @@ private struct PlanBody: View {
         // Under the block below, the strip's line says it is the plan
         // rather than show "Charges" as a figure.
         let offPlan = moment.state == .plan && control.planWords != nil
+        let hasCar = strip.hasCar || !loadpoints.points.isEmpty
+        let shown = PlanStrip.Lane.shown(PlanStrip.Lane.read(storedLanes), hasCar: hasCar)
         VStack(alignment: .leading, spacing: 10) {
             PlanStripView(
                 strip: strip,
@@ -180,6 +184,7 @@ private struct PlanBody: View {
                 placeholder: moment.placeholder,
                 priceNow: priceNow(window, minute),
                 unit: PriceUnits.unit(prices.prices?.currency).label.uppercased(),
+                lanes: shown,
                 chosenID: $chosenID,
                 opensPlan: false,
                 sentenceFirst: offPlan,
@@ -193,9 +198,13 @@ private struct PlanBody: View {
             )
             .equatable()
             .fitCap(.xLarge)
-            Legend(sells: strip.battery.contains(.sells), car: strip.hasCar || !loadpoints.points.isEmpty,
-                   level: strip.levelPct.contains { $0 != nil }, centred: false)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .center, spacing: 8) {
+                Legend(sells: strip.battery.contains(.sells) || (shown.contains(.export) && !strip.exportRuns.isEmpty),
+                       car: shown.contains(.car),
+                       level: strip.levelPct.contains { $0 != nil }, centred: false)
+                PlanLaneMenu(hasCar: hasCar)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
