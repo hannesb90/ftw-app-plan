@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack, type ComponentProps } from 'svelte'
+  import { launchFragment } from '$lib/identity/launch'
   import HomeBar from '$lib/ui/HomeBar.svelte'
   import InstallHint from '$lib/ui/InstallHint.svelte'
   import { wideWindow } from '$lib/ui/pane.svelte'
@@ -137,8 +138,11 @@
    * was spent the moment it worked — re-running it would show the owner a
    * pairing error for a house they are standing in. Only a fragment that
    * points at a *different* box is a genuine invitation.
+   *
+   * The link is /p#…, and it is the same link at /#…, where the site sends
+   * a browser that has never had the app (see launchFragment).
    */
-  const rawFragment = location.pathname === '/p' ? location.hash : null
+  const rawFragment = launchFragment(location.pathname, location.hash)
   let pairingFragment = $state(initialSiteId ? null : rawFragment)
 
   if (rawFragment && initialSiteId) {
@@ -726,7 +730,7 @@
     // The /p#… URL just did its one job. Left in place it becomes the URL
     // the browser reloads and restores — with a spent code — which is how
     // an owner ends up on a pairing screen for a house they are standing in.
-    if (location.pathname === '/p') history.replaceState(null, '', '/')
+    if (launchFragment(location.pathname, location.hash) !== null) history.replaceState(null, '', '/')
     pairingFragment = null
     void site.start(pairedSiteId)
     openFeed(site, pairedSiteId)
