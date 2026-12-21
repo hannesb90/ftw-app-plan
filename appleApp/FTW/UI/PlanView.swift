@@ -290,7 +290,7 @@ private final class StripMemo {
 /// Charging as the drawing's link does; charging and discharging as the
 /// band draws them; magenta for what the battery gives that the home
 /// sells, while the plan sells; the sun's thin arc with its orb, the box's
-/// sun forecast; and the grey price ring by thirds.
+/// sun forecast; and the price ring by thirds, in the ring's own colours.
 ///
 /// No `ForEach` under a `ViewThatFits` may call into the main actor.
 /// While an animation runs, SwiftUI may lay out the choices off the main
@@ -452,9 +452,9 @@ private struct LegendEntry: View {
         }
     }
 
-    /// One third of the price ring.
+    /// One third of the price ring, in the colour the ring gives it.
     private func third(_ t: PriceChart.Third) -> some View {
-        Capsule().fill(Theme.ink.opacity(PlanDialFace.priceInk(t))).frame(width: 7, height: 4)
+        Capsule().fill(Theme.level(t)).frame(width: 7, height: 4)
     }
 
     /// A gap between the pill's segments.
