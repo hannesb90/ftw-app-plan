@@ -267,6 +267,14 @@ public class DeviceSetupModel(
      */
     private var looks = 0
 
+    /**
+     * Where the box reads a device now, as `host:port`. A device named by
+     * hand at one of these is said to be there already: many inverters and
+     * loggers take one caller at a time, so a try would hang on the one FTW
+     * holds and end in words about the box, not the device.
+     */
+    private var readNow: Set<String> = emptySet()
+
     /** The scan recognised nothing, so the owner is not done until they add one or leave. */
     public val nothingKnown: Boolean get() = offers.isEmpty() && alreadySetUp.isEmpty() && added.isEmpty()
 
@@ -479,7 +487,10 @@ public class DeviceSetupModel(
         message = null
         chosen = null
         if (address.isEmpty()) unknown.firstOrNull()?.let { use(it) }
-        if (catalog.isNotEmpty() || catalogLoading) return
+        if (catalog.isNotEmpty() || catalogLoading) {
+            if (!catalogLoading) loadReadNow()
+            return
+        }
         catalogLoading = true
         try {
             // A new box restarts once right after it is paired, to take the
@@ -490,6 +501,7 @@ public class DeviceSetupModel(
                 try {
                     catalog = readCatalog(box.call(ApiMethod.GET, "/api/drivers/catalog", null))
                     catalogAsked = true
+                    loadReadNow()
                     return
                 } catch (e: CancellationException) {
                     throw e
@@ -508,6 +520,26 @@ public class DeviceSetupModel(
             }
         } finally {
             catalogLoading = false
+        }
+    }
+
+    /**
+     * Asks the box where it reads a device now: each device it has known
+     * (`GET /api/devices`) whose driver still runs (`GET /api/drivers`). A
+     * box that cannot say leaves what was known as it is.
+     */
+    private suspend fun loadReadNow() {
+        try {
+            val running = (box.call(ApiMethod.GET, "/api/drivers", null) as? JsonObject)?.keys ?: return
+            if (running.isEmpty()) return
+            val known = box.call(ApiMethod.GET, "/api/devices", null)?.get("devices")?.array ?: return
+            readNow = known.mapNotNull { device ->
+                if (device["driver_name"]?.string in running) place(device["endpoint"]?.string ?: "") else null
+            }.toSet()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            leaveIfCancelled()
         }
     }
 
@@ -596,10 +628,16 @@ public class DeviceSetupModel(
             message = NodeWords.text("Unit ID is a whole number from 0 to 247. 1 is usual.")
             return false
         }
+        // A device FTW reads already is not tried again: it is there.
+        val place = "${parsed.host}:$port"
+        if (place in readNow || alreadySetUp.any { it.id == place } || added.any { it.id == place }) {
+            message = NodeWords.text("FTW already reads a device at this address.")
+            return false
+        }
         message = null
         val kept = offers.filterNot { it.byHand && outcomes[it.id] == null }
         val offer = Offer(
-            id = "${parsed.host}:$port", name = choice.name, maker = choice.maker, model = null, address = parsed.host,
+            id = place, name = choice.name, maker = choice.maker, model = null, address = parsed.host,
             reads = choice.reads, configured = null, driver = driverBlock(choice, parsed.host, port, unit),
             byHand = true, handID = choice.catalogID,
         )
@@ -649,6 +687,12 @@ public class DeviceSetupModel(
         internal const val START_TRIES: Int = 20
 
         /** A refusal that passes by itself: no answer yet, or busy. */
+        /** `host:port` of an endpoint such as `modbus://192.168.1.50:502`. */
+        internal fun place(endpoint: String): String? {
+            val rest = endpoint.substringAfter("://", "").substringBefore("/")
+            return rest.replace("[", "").replace("]", "").lowercase().ifEmpty { null }
+        }
+
         internal fun passing(e: BoxApiError): Boolean = e.code == "E_NO_ANSWER" || e.code == "E_UNAVAILABLE" || e.status == 503
 
         /** What a tried device read, in a few words: its first reading. */

@@ -202,6 +202,11 @@ public final class DeviceSetupModel {
     /// Counts the looks, so that one left for the list and started again
     /// does not go on asking beside the new one.
     @ObservationIgnored private var looks = 0
+    /// Where the box reads a device now, as `host:port`. A device named by
+    /// hand at one of these is said to be there already: many inverters and
+    /// loggers take one caller at a time, so a try would hang on the one FTW
+    /// holds and end in words about the box, not the device.
+    @ObservationIgnored private var readNow: Set<String> = []
 
     /// The scan recognised nothing, so the owner is not done until they add one or leave.
     public var nothingKnown: Bool {
@@ -435,13 +440,17 @@ public final class DeviceSetupModel {
         message = nil
         chosen = nil
         if address.isEmpty, let first = unknown.first { use(first) }
-        guard catalog.isEmpty, !catalogLoading else { return }
+        guard catalog.isEmpty, !catalogLoading else {
+            if !catalogLoading { await loadReadNow() }
+            return
+        }
         catalogLoading = true
         defer { catalogLoading = false }
         var tries = 0
         while true {
             do {
                 catalog = Self.readCatalog(try await box.call(.get, "/api/drivers/catalog", body: nil))
+                await loadReadNow()
                 return
             } catch let e as BoxAPIError where Self.passing(e) && tries < Self.startTries {
                 tries += 1
@@ -452,6 +461,27 @@ public final class DeviceSetupModel {
                 return
             }
         }
+    }
+
+    /// Asks the box where it reads a device now: each device it has known
+    /// (`GET /api/devices`) whose driver still runs (`GET /api/drivers`). A
+    /// box that cannot say leaves what was known as it is.
+    private func loadReadNow() async {
+        guard case .object(let running)? = try? await box.call(.get, "/api/drivers", body: nil), !running.isEmpty,
+              let known = (try? await box.call(.get, "/api/devices", body: nil))?["devices"]?.array
+        else { return }
+        let names = Set(running.map(\.0))
+        readNow = Set(known.compactMap { device in
+            guard let name = device["driver_name"]?.string, names.contains(name) else { return nil }
+            return Self.place(ofEndpoint: device["endpoint"]?.string ?? "")
+        })
+    }
+
+    /// `host:port` of an endpoint such as `modbus://192.168.1.50:502`.
+    static func place(ofEndpoint endpoint: String) -> String? {
+        guard let cut = endpoint.range(of: "://") else { return nil }
+        let rest = endpoint[cut.upperBound...].prefix { $0 != "/" }
+        return rest.isEmpty ? nil : rest.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "").lowercased()
     }
 
     /// Puts a scanned address into the form, and the port the scan saw.
@@ -546,10 +576,16 @@ public final class DeviceSetupModel {
             message = NodeWords.text("Unit ID is a whole number from 0 to 247. 1 is usual.")
             return false
         }
+        // A device FTW reads already is not tried again: it is there.
+        let place = "\(parsed.host):\(port)"
+        if readNow.contains(place) || alreadySetUp.contains(where: { $0.id == place }) || added.contains(where: { $0.id == place }) {
+            message = NodeWords.text("FTW already reads a device at this address.")
+            return false
+        }
         message = nil
         offers.removeAll { $0.byHand && outcomes[$0.id] == nil }
         let offer = Offer(
-            id: "\(parsed.host):\(port)", name: choice.name, maker: choice.maker, model: nil, address: parsed.host,
+            id: place, name: choice.name, maker: choice.maker, model: nil, address: parsed.host,
             reads: choice.reads, configured: nil, driver: Self.driverBlock(choice, host: parsed.host, port: port, unit: unit),
             byHand: true, handID: choice.catalogID
         )

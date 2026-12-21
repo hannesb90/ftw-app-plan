@@ -566,6 +566,7 @@ public enum NodeWords {
         "On your home Wi-Fi, the page asks for the code printed on the box, ten letters and digits. A passkey does not set a house password, so use that code.": "På hemmets Wi-Fi frågar sidan efter koden som står på boxen, tio bokstäver och siffror. En passkey sätter inget huslösenord, så använd den koden.",
         "Add a device": "Lägg till en enhet",
         "Add a device by hand": "Lägg till en enhet för hand",
+        "FTW already reads a device at this address.": "FTW läser redan en enhet på den här adressen.",
         "Add your devices": "Lägg till dina enheter",
         "FTW shows your home once it reads your inverter, battery, meter or charger.":
             "FTW visar ditt hem när den läser din växelriktare, ditt batteri, din elmätare eller din laddbox.",
