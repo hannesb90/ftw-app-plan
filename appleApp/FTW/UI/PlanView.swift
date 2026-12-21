@@ -158,7 +158,7 @@ private struct PlanBody: View {
         let filter = offersCar || dial.hasHeat ? RingFilter(car: $ringCar, heat: $ringHeat, offersCar: offersCar, offersHeat: dial.hasHeat) : nil
         let chosen = PlanPass.opening(strip.passes)
         VStack(spacing: 10) {
-            PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter)
+            PlanDialCard(dial: dial, grey: moment.isGrey, fade: DialFade.make(models.planShare.before, dial: dial, nowMs: minute), lit: chosen.map { $0.startMs...$0.endMs }, holds: $dialHolds, touch: dialTouch, rings: rings, filter: filter, pulses: DialPulses(site: site, loadpoints: loadpoints, rings: rings.count))
             Legend(sun: !dial.sun.isEmpty, sells: dial.quarters.contains { $0.soldW > 0 } || strip.battery.contains(.sells),
                    car: rings.contains(.car), heat: rings.contains(.heat), price: dial.thirds.contains { $0 != nil })
                 .fixedSize(horizontal: false, vertical: true)
