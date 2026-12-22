@@ -574,6 +574,9 @@ struct PlanLaneMenu: View {
                         Text(Self.title(lane))
                         Text(Self.detail(lane))
                     }
+                    // A menu's own checkmarks: the app's switch breaks each
+                    // row in four, none of which can be tapped.
+                    .toggleStyle(.automatic)
                 }
             }
         } label: {
