@@ -86,8 +86,9 @@ struct PlanDialCard: View {
                 }
                 .id(fade.atMs)
             }
-            if let pulses { pulses }
             DialHand(dial: dial, model: scrub, rings: rings.count)
+            // Over the hand's dark disc, which would hide it, under the words.
+            if let pulses { pulses }
             DialCentre(dial: dial, model: scrub, spoken: spoken, rings: rings)
         }
         .animation(Theme.spring, value: rings)

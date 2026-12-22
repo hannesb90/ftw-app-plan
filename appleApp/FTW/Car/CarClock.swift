@@ -74,8 +74,9 @@ struct CarDialCard: View {
                 .equatable()
             CarDialFace(dial: dial, otherDial: showOther?.wrappedValue == true ? otherDial : nil, levelPct: levelPct, guessed: guessed, goalPct: goal, departMs: departMs, endPct: endPct, isShort: short != nil)
                 .equatable()
-            if live, now == .charging { CentrePulse() }
             CarHand(dial: dial, model: scrub)
+            // Over the hand's dark disc, which would hide it, under the words.
+            if live, now == .charging { CentrePulse() }
             CarCentre(dial: dial, model: scrub, spoken: spoken, levelPct: levelPct, guessed: guessed, endPct: endPct, now: now, goalAt: goalAt, short: short, watts: watts, live: live)
         }
         .aspectRatio(1, contentMode: .fit)
@@ -488,6 +489,7 @@ struct CentrePulse: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
 
     /// The seconds one pulse takes.
     static let period: Double = 3
@@ -523,7 +525,8 @@ struct CentrePulse: View {
                         ))
                         .frame(width: 2 * r, height: 2 * r)
                         .opacity(f.opacity)
-                        .blendMode(.plusLighter)
+                        // Light added to a light ground would not show.
+                        .blendMode(scheme == .dark ? .plusLighter : .normal)
                         .position(g.centre)
                         .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 }
